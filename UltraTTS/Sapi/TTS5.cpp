@@ -51,10 +51,11 @@ LRESULT CALLBACK CTTS5::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM l
 	switch (uMsg)
 	{
 	case WM_TTSAPPCUSTOMEVENT:
-		pThis->MainHandleSynthEvent();
+		if (pThis)
+			pThis->MainHandleSynthEvent();
 		return TRUE;
 	}
-	return TRUE;
+	return DefWindowProc(hwnd, uMsg, wParam, lParam);
 }
 
 void CTTS5::CreateWnd()

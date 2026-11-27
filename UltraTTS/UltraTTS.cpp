@@ -88,6 +88,12 @@ CUltraTTS::CUltraTTS(QWidget *parent)
 	m_pProgress->setMinimumWidth(50);
 	ui.statusBar->addPermanentWidget(m_pProgress);
 
+	m_pTime = new QLabel();
+	m_pTime->setMinimumWidth(100);
+	ui.statusBar->addPermanentWidget(m_pTime);
+	
+	m_TimePassed = 0;
+
 	/*ui.voiceList->deleteLater();
 	ui.voiceList = new CComboBoxEx();
 	ui.horizontalLayout->insertWidget(1, ui.voiceList);*/
@@ -153,6 +159,7 @@ CUltraTTS::CUltraTTS(QWidget *parent)
 	}
 
 	m_pHotkeyManager = new UGlobalHotkeys(this);
+	m_pHotkeyManager->hide(); // it's a QWidget child, if shown its invisible native window covers the File menu
 	connect(m_pHotkeyManager, SIGNAL(activated(size_t)), SLOT(on_hot_key(size_t)));
 
 	m_CbAction = eNone;
@@ -270,7 +277,7 @@ void CUltraTTS::on_close_tab(int Index)
 {
 	STab* pTab = m_Tabs.takeAt(Index);
 	m_pTabs->removeTab(Index);
-	if (m_pReadEdit == pTab->pEdit);
+	if (m_pReadEdit == pTab->pEdit)
 		m_pReadEdit = NULL;
 	pTab->pEdit->deleteLater();
 	delete pTab;
@@ -293,10 +300,10 @@ void CUltraTTS::ReloadVoices()
 	QStringList Stores = m_pCfg->value("TTS_Stores").toStringList();
 	if (Stores.isEmpty())
 	{
-		Stores.append(QString::fromWCharArray(CTTSApi::Voices_Cortana));
 		Stores.append(QString::fromWCharArray(CTTSApi::Voices_OneCore));
-		Stores.append(QString::fromWCharArray(CTTSApi::Voices_Platform));
 		Stores.append(QString::fromWCharArray(CTTSApi::Voices_Speech));
+		Stores.append(QString::fromWCharArray(CTTSApi::Voices_Platform));
+		Stores.append(QString::fromWCharArray(CTTSApi::Voices_Cortana));
 
 		m_pCfg->setValue("TTS_Stores", Stores);
 	}
@@ -498,6 +505,7 @@ void CUltraTTS::OnStop()
 
 	m_Sections.clear();
 
+	m_pTime->setText("");
 	m_pProgress->setText("100%");
 	m_pTrayIcon->setToolTip(this->windowTitle());
 
@@ -522,11 +530,46 @@ void CUltraTTS::OnStop()
 	}
 }
 
+QString FormatTime(quint64 Time, bool ms = false)
+{
+	int miliseconds = 0;
+	if (ms) {
+		miliseconds = Time % 1000;
+		Time /= 1000;
+	}
+	int seconds = Time % 60;
+	Time /= 60;
+	int minutes = Time % 60;
+	Time /= 60;
+	int hours = Time % 24;
+	int days = Time / 24;
+	if(ms && (minutes == 0) && (hours == 0) && (days == 0))
+		return QString().sprintf("%02d.%04d", seconds, miliseconds);
+	if((hours == 0) && (days == 0))
+		return QString().sprintf("%02d:%02d", minutes, seconds);
+	if (days == 0)
+		return QString().sprintf("%02d:%02d:%02d", hours, minutes, seconds);
+	return QString().sprintf("%dd%02d:%02d:%02d", days, hours, minutes, seconds);
+}
+
 void CUltraTTS::OnProgress(int pos, int len, int total)
 {
-	QString temp = QString::number(m_TotalLength ? 100 * (m_PassedLength + pos) / m_TotalLength : 0) + "%";
-	m_pProgress->setText(temp);
-	m_pTrayIcon->setToolTip(this->windowTitle() + " " + temp);
+	double Progress = m_TotalLength ? (double)(m_PassedLength + pos) / m_TotalLength : 0;
+
+	quint64 TimePassed = m_TimePassed + (m_pTTS->IsPaused() ? 0 : m_Timer.elapsed());
+	QString TimeStr = FormatTime(TimePassed / 1000) + "/";
+	if (TimePassed > 2000)
+	{
+		quint64 TotalTime = Progress > 0 ? (double)TimePassed / Progress : 0;
+		TimeStr += FormatTime(TotalTime / 1000);
+	}
+	else
+		TimeStr += "--:--";
+	m_pTime->setText(TimeStr);
+
+	QString ProgressStr = QString::number((int)(100 * Progress)) + "%";
+	m_pProgress->setText(ProgressStr);
+	m_pTrayIcon->setToolTip(this->windowTitle() + " " + ProgressStr);
 
 	if (m_pReadEdit == edit())
 	{
@@ -704,7 +747,7 @@ void CUltraTTS::on_actionBold_triggered()
 
 void CUltraTTS::on_actionAbout_triggered()
 {
-   QMessageBox::about(this, tr("About UltraTTS"), tr("<b>UltraTTS</b> Copyright (c) 2019"));
+   QMessageBox::about(this, tr("About UltraTTS"), tr("<b>UltraTTS</b> Copyright (c) 2019-2026"));
 }
 
 void CUltraTTS::on_actionReadAll_triggered()
@@ -737,6 +780,10 @@ void CUltraTTS::on_actionPause_triggered()
 {
 	m_pTTS->Pause();
 	ui.actionPause->setChecked(m_pTTS->IsPaused());
+	if (m_pTTS->IsPaused())
+		m_TimePassed += m_Timer.elapsed();
+	else
+		m_Timer.start();
 }
 
 void CUltraTTS::on_actionStop_triggered()
@@ -746,7 +793,8 @@ void CUltraTTS::on_actionStop_triggered()
 
 void CUltraTTS::on_actionRead_Clipboard_triggered()
 {
-	GrabAndRead(false);
+	QString text = QApplication::clipboard()->text();
+	ReadCB(text, false);
 }
 
 void CUltraTTS::GrabCB(ECbAction CbAction)
@@ -934,6 +982,9 @@ void CUltraTTS::Speak(const QString& String, bool bAdd)
 		m_TotalLength = String.length();
 		m_PassedLength = 0;
 
+		m_Timer.start();
+		m_TimePassed = 0;
+
 		SpeakNext();
 	}
 }
@@ -960,7 +1011,8 @@ void CUltraTTS::on_speak_next()
 	if (!Speaker.isEmpty())
 		SelectSpeaker(Speaker);
 
-	m_pTTS->Speak(m_Sections[m_SectionIndex].Text.toStdWString());
+	if (!m_pTTS->Speak(m_Sections[m_SectionIndex].Text.toStdWString()))
+		OnStop();
 }
 
 void CUltraTTS::PlayNext()
@@ -1023,6 +1075,7 @@ void CUltraTTS::Process()
 		else
 		{
 			m_CbTimeOut = 0;
+			m_CbAction = eNone;
 
 			QApplication::clipboard()->setText(m_old_text);
 		}

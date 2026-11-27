@@ -386,17 +386,17 @@ bool CTTS4::VoiceChange(SVoice4* pVoice, PIAUDIOFILE dev)
 	m_pITTSCentral->Inject(L"\\rst\\");
 
 	hRes = m_pITTSAttributes->PitchGet(&wNor);
-	if (hRes != S_OK)
+	if (hRes == S_OK)
 		m_DefaultPitch = wNor;
-	
+
 	hRes = m_pITTSAttributes->SpeedGet(&dwNor);
-	if (hRes != S_OK)
+	if (hRes == S_OK)
 		m_DefaultRate = dwNor;
 
 	hRes = m_pITTSAttributes->VolumeGet(&dwNor);
 	dwNor &= 0xffff;
 	dwNor /= 655;
-	if (hRes != S_OK)
+	if (hRes == S_OK)
 		m_DefaultVolume = dwNor;
 
 	m_pITTSCentral->Register((void*)m_pTestNotify, IID_ITTSNotifySink, &m_dwRegKey);
@@ -416,7 +416,7 @@ void CTTS4::SetRate(int Rate)
 
 int CTTS4::GetRate()
 {
-	DWORD speed;
+	DWORD speed = 0;
 	if (m_pITTSAttributes)
 		m_pITTSAttributes->SpeedGet(&speed);
 	return speed;
@@ -430,7 +430,7 @@ void CTTS4::SetPitch(int Pitch)
 
 int CTTS4::GetPitch()
 {
-	WORD pitch;
+	WORD pitch = 0;
 	if (m_pITTSAttributes)
 		m_pITTSAttributes->PitchGet(&pitch);
 	return pitch;
@@ -446,7 +446,7 @@ void CTTS4::SetVolume(int Volume)
 
 int CTTS4::GetVolume()
 {
-	DWORD volume;
+	DWORD volume = 0;
 	if (m_pITTSAttributes)
 		m_pITTSAttributes->VolumeGet(&volume);
 	volume &= 0xffff;

@@ -4,6 +4,7 @@
 
 int main(int argc, char *argv[])
 {
+	SetProcessDPIAware();
 	QApplication a(argc, argv);
 
 	CUltraTTS w;

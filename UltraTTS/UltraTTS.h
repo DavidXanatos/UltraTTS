@@ -166,6 +166,10 @@ private:
 	QTabWidget* m_pTabs;
 
 	QLabel* m_pProgress;
+	QLabel* m_pTime;
+
+	QElapsedTimer m_Timer;
+	quint64	m_TimePassed;
 
 	struct STab
 	{

@@ -23,7 +23,7 @@ COptionsDlg::COptionsDlg(QSettings*	pCfg, QWidget *parent, Qt::WindowFlags f)
 	ui.ksePrev->setKeySequence(QKeySequence(m_pCfg->value("HotKey_ReadPreviouse", "Shift+Alt+F1").toString()));
 	ui.chkStop->setChecked(m_pCfg->value("UseHotKey_StopReading", true).toBool());
 	ui.kseStop->setKeySequence(QKeySequence(m_pCfg->value("HotKey_StopReading", "Ctrl+Alt+F1").toString()));
-	ui.chkAdd->setChecked(m_pCfg->value("UseHotKey_StopReading", true).toBool());
+	ui.chkAdd->setChecked(m_pCfg->value("UseHotKey_CopyAndAdd", true).toBool());
 	ui.kseAdd->setKeySequence(QKeySequence(m_pCfg->value("HotKey_CopyAndAdd", "Shift+F1").toString()));
 
 	ui.chkBeep->setChecked(m_pCfg->value("PlaySound", true).toBool());
