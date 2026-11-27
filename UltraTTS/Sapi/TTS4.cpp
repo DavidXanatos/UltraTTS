@@ -23,6 +23,9 @@ bool CTTS4::Speak(const std::wstring& str, bool ProcessXML)
 {
 	qDebug() << "Speak";
 
+	if (!m_pITTSCentral)
+		return false;
+
 	if (m_bPause)
 		Stop();
 
@@ -86,7 +89,8 @@ void CTTS4::Stop()
 
 void CTTS4::ShowGeneralWnd(HWND wnd)
 {
-	m_pITTSDialogs->GeneralDlg(wnd, NULL);
+	if (m_pITTSDialogs)
+		m_pITTSDialogs->GeneralDlg(wnd, NULL);
 }
 
 BOOL CTTS4::InitTTS(void)
@@ -98,15 +102,10 @@ BOOL CTTS4::InitTTS(void)
 	m_pITTSAttributes = NULL;
 	m_pITTSDialogs = NULL;
 	m_pILexPronounce = NULL;
-	m_dwRegKey = 0xFFFFFFFF;
 	m_pTestNotify = NULL;
 	m_pTestBufNotify = NULL;
 	m_pIAF = NULL;
-#ifdef DIRECTSOUND
-	m_pIAD = NULL;
-#else
-	m_pIMMD = NULL;
-#endif
+	m_guid = GUID_NULL;
 
 	hRes = CoCreateInstance(CLSID_TTSEnumerator, NULL, CLSCTX_ALL, IID_ITTSEnum, (void**)&m_pITTSEnum);
 
@@ -131,39 +130,20 @@ BOOL CTTS4::TerminateTTS(void)
 		m_pITTSEnum->Release();
 		m_pITTSEnum = NULL;
 	}
-	if (m_pITTSAttributes) {
-		m_pITTSAttributes->Release();
-		m_pITTSAttributes = NULL;
-	}
-	if (m_pILexPronounce) {
-		m_pILexPronounce->Release();
-		m_pILexPronounce = NULL;
-	}
-	if (m_pITTSDialogs) {
-		m_pITTSDialogs->Release();
-		m_pITTSDialogs = NULL;
-	}
-	if (m_pITTSCentral) {
-		m_pITTSCentral->UnRegister(m_dwRegKey);
-		m_pITTSCentral->Release();
-		m_pITTSCentral = NULL;
-	}
+	// The current engine's interfaces are owned by its m_Engines entry.
+	m_pITTSCentral = NULL;
+	m_pITTSAttributes = NULL;
+	m_pITTSDialogs = NULL;
+	m_pILexPronounce = NULL;
+
+	for (size_t i = 0; i < m_Engines.size(); i++)
+		ReleaseEngine(m_Engines[i]);
+	m_Engines.clear();
+
 	if (m_pIAF) {
 		m_pIAF->Release();
 		m_pIAF = NULL;
 	}
-
-#ifdef DIRECTSOUND
-	if (m_pIAD) {
-		while (m_pIAD->Release());
-		m_pIAD = NULL;
-	}
-#else
-	if (m_pIMMD) {
-		while (m_pIMMD->Release());
-		m_pIMMD = NULL;
-	}
-#endif	
 
 	if (m_pTestNotify) {
 		delete(m_pTestNotify);
@@ -261,102 +241,116 @@ void CTTS4::ClearVoices()
 	m_Voices.clear();
 }
 
+CTTS4::SEngine4* CTTS4::CreateEngine(const GUID& guid, PIAUDIOFILE dev)
+{
+	HRESULT hRes;
+	IUnknown* pAudio = dev;
+
+	if (!pAudio)
+	{
+		PIAUDIOMULTIMEDIADEVICE pIMMD = NULL;
+		hRes = CoCreateInstance(CLSID_MMAudioDest, NULL, CLSCTX_ALL, IID_IAudioMultiMediaDevice, (void**)&pIMMD);
+		if (FAILED(hRes))
+		{
+			MessageBox(NULL, TEXT("Error creating AudioDest Object(CoCreateInstance)."), NULL, MB_OK);
+			return NULL;
+		}
+		pIMMD->DeviceNumSet(0XFFFFFFFF);
+		pAudio = pIMMD;
+	}
+	else
+		pAudio->AddRef();
+
+	// keep our own reference, the engine gets one of its own
+	pAudio->AddRef();
+
+	PITTSCENTRAL pCentral = NULL;
+	hRes = m_pITTSEnum->Select(guid, &pCentral, pAudio);
+	if (FAILED(hRes) || !pCentral)
+	{
+		// the two references taken above
+		pAudio->Release();
+		pAudio->Release();
+		return NULL;
+	}
+
+	SEngine4* pEngine = new SEngine4();
+	pEngine->guid = guid;
+	pEngine->bToFile = dev != NULL;
+	pEngine->pCentral = pCentral;
+	pEngine->pAttributes = NULL;
+	pEngine->pDialogs = NULL;
+	pEngine->pLexPronounce = NULL;
+	pEngine->pAudio = pAudio;
+	pEngine->dwRegKey = 0xFFFFFFFF;
+
+	pCentral->QueryInterface(IID_ITTSAttributes, (void**)&pEngine->pAttributes);
+	pCentral->QueryInterface(IID_ITTSDialogs, (void**)&pEngine->pDialogs);
+	pCentral->QueryInterface(IID_ILexPronounce, (void**)&pEngine->pLexPronounce);
+
+	pCentral->Register((void*)m_pTestNotify, IID_ITTSNotifySink, &pEngine->dwRegKey);
+
+	m_Engines.push_back(pEngine);
+	return pEngine;
+}
+
+void CTTS4::ReleaseEngine(SEngine4* pEngine)
+{
+	if (pEngine->pAttributes)
+		pEngine->pAttributes->Release();
+	if (pEngine->pDialogs)
+		pEngine->pDialogs->Release();
+	if (pEngine->pLexPronounce)
+		pEngine->pLexPronounce->Release();
+	if (pEngine->pCentral) {
+		pEngine->pCentral->UnRegister(pEngine->dwRegKey);
+		pEngine->pCentral->Release();
+	}
+	// only our own reference, the engine releases its own one
+	if (pEngine->pAudio)
+		pEngine->pAudio->Release();
+	delete pEngine;
+}
+
 bool CTTS4::VoiceChange(SVoice4* pVoice, PIAUDIOFILE dev)
 {
-	if (pVoice && m_guid == pVoice->guid)
-		return true;
+	if (!m_pITTSEnum)
+		return false;
 
 	HRESULT hRes;
 
-	if (m_pITTSAttributes) {
-		m_pITTSAttributes->Release();
-		m_pITTSAttributes = NULL;
-	}
-	if (m_pILexPronounce) {
-		m_pILexPronounce->Release();
-		m_pILexPronounce = NULL;
-	}
-	if (m_pITTSDialogs) {
-		m_pITTSDialogs->Release();
-		m_pITTSDialogs = NULL;
-	}
-	if (m_pITTSCentral) {
-		m_pITTSCentral->UnRegister(m_dwRegKey);
-		m_pITTSCentral->Release();
+	if (!dev && pVoice && m_pITTSCentral && m_guid == pVoice->guid)
+		return true;
 
-		m_pITTSCentral = NULL;
-	}
-#ifdef DIRECTSOUND
-	if (m_pIAD) {
-		while (m_pIAD->Release());
-		m_pIAD = NULL;
-	}
-#else // DIRECTSOUND
-	if (m_pIMMD) {
-		while (m_pIMMD->Release());
-		m_pIMMD = NULL;
-	}
-#endif
+	GUID guid = pVoice ? pVoice->guid : m_guid;
 
-#ifdef DIRECTSOUND
-	hRes = CoCreateInstance(CLSID_AudioDestDirect, NULL, CLSCTX_ALL, IID_IAudioDirect, (void**)&m_pIAD);
-	if (FAILED(hRes))
-	{
-		MessageBox(TEXT("Can't find CLSID_AudioDestDirect"), NULL, MB_OK);
-		return;
+	// reuse the engine already created for this voice, output to file always gets a new one
+	SEngine4* pEngine = NULL;
+	if (!dev) {
+		for (size_t i = 0; i < m_Engines.size() && !pEngine; i++) {
+			if (!m_Engines[i]->bToFile && m_Engines[i]->guid == guid)
+				pEngine = m_Engines[i];
+		}
 	}
+	if (!pEngine)
+		pEngine = CreateEngine(guid, dev);
+	if (!pEngine)
+		return false;
 
-	// crreate direct sound stuff
-	LPDIRECTSOUND lpDirectSound;
-	hRes = CoCreateInstance(CLSID_DirectSound, NULL,
-		CLSCTX_ALL, IID_IDirectSound, (LPVOID*)&lpDirectSound);
-	if (hRes) {
-		MessageBox(TEXT("Can't find IID_IDirectSound"), NULL, MB_OK);
-		return;
-	}
-	hRes = lpDirectSound->Initialize(NULL);
-	if (hRes) {
-		MessageBox(TEXT("Can't initialize DirectSound"), NULL, MB_OK);
-		return;
-	}
-	hRes = lpDirectSound->SetCooperativeLevel(m_hWnd, DSSCL_NORMAL);
+	// the previous engine stays alive, make sure it does not keep talking
+	if (m_pITTSCentral && m_pITTSCentral != pEngine->pCentral)
+		m_pITTSCentral->AudioReset();
 
-	// tell the audio object about our stuff
-	m_pIAD->Init((PVOID)lpDirectSound, IID_IDirectSound);
-
-	m_pIAD->AddRef();
-	if (dev)
-		hRes = m_pITTSEnum->Select(pVoice ? pVoice->guid : m_guid, &m_pITTSCentral, dev);
-	else
-		hRes = m_pITTSEnum->Select(pVoice ? pVoice->guid m_guid, &m_pITTSCentral, m_pIAD);
-#else // DIRECTSOUND
-	hRes = CoCreateInstance(CLSID_MMAudioDest, NULL, CLSCTX_ALL, IID_IAudioMultiMediaDevice, (void**)&m_pIMMD);
-	if (FAILED(hRes))
-	{
-		MessageBox(NULL, TEXT("Error creating AudioDest Object(CoCreateInstance)."), NULL, MB_OK);
-	}
-
-	hRes = m_pIMMD->DeviceNumSet(0XFFFFFFFF);
-
-	m_pIMMD->AddRef();
-	if(dev)
-		hRes = m_pITTSEnum->Select(pVoice ? pVoice->guid : m_guid, &m_pITTSCentral, dev);
-	else
-		hRes = m_pITTSEnum->Select(pVoice ? pVoice->guid : m_guid, &m_pITTSCentral, m_pIMMD);
-
-#endif // DIRECTSOUND
-	if (FAILED(hRes))
-		return FALSE;
+	m_pITTSCentral = pEngine->pCentral;
+	m_pITTSAttributes = pEngine->pAttributes;
+	m_pITTSDialogs = pEngine->pDialogs;
+	m_pILexPronounce = pEngine->pLexPronounce;
 
 	if(pVoice)
 		m_guid = pVoice->guid;
 
-	m_pITTSCentral->QueryInterface(IID_ITTSAttributes, (void**)&m_pITTSAttributes);
-
-	m_pITTSCentral->QueryInterface(IID_ITTSDialogs, (void**)&m_pITTSDialogs);
-		
-	m_pITTSCentral->QueryInterface(IID_ILexPronounce, (void**)&m_pILexPronounce);
-
+	if (!m_pITTSAttributes)
+		return true;
 
 	WORD wMin, wMax, wNor;
 
@@ -398,8 +392,6 @@ bool CTTS4::VoiceChange(SVoice4* pVoice, PIAUDIOFILE dev)
 	dwNor /= 655;
 	if (hRes == S_OK)
 		m_DefaultVolume = dwNor;
-
-	m_pITTSCentral->Register((void*)m_pTestNotify, IID_ITTSNotifySink, &m_dwRegKey);
 	
 	// get the gender
 	//TTSMODEINFO tm;

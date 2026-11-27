@@ -50,6 +50,25 @@ protected:
 
 	bool VoiceChange(SVoice4* pVoice, PIAUDIOFILE dev = NULL);
 
+	// One engine instance per voice. Engines are kept alive until the app exits instead of
+	// being released on every voice change: tearing down a ViaVoice engine and then
+	// creating the next one corrupts the heap, so the second voice change crashed.
+	struct SEngine4 {
+		GUID			guid;
+		bool			bToFile;
+		PITTSCENTRAL	pCentral;
+		PITTSATTRIBUTES	pAttributes;
+		PITTSDIALOGS	pDialogs;
+		PILEXPRONOUNCE	pLexPronounce;
+		IUnknown*		pAudio;
+		DWORD			dwRegKey;
+	};
+
+	SEngine4* CreateEngine(const GUID& guid, PIAUDIOFILE dev);
+	void ReleaseEngine(SEngine4* pEngine);
+
+	std::vector<SEngine4*> m_Engines;
+
 	std::map<std::wstring, SVoice4*> m_Voices;
 
 	PITTSENUM		m_pITTSEnum;
@@ -59,13 +78,7 @@ protected:
 	PILEXPRONOUNCE	m_pILexPronounce;
 	CTestNotify*	m_pTestNotify;
 	CTestBufNotify*	m_pTestBufNotify;
-#ifdef DIRECTSOUND
-	PIAUDIODIRECT   m_pIAD;
-#else
-	PIAUDIOMULTIMEDIADEVICE m_pIMMD;
-#endif
 	PIAUDIOFILE		m_pIAF;
-	DWORD           m_dwRegKey;
 
 	GUID			m_guid;
 

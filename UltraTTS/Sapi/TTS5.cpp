@@ -313,7 +313,11 @@ HRESULT CTTS5::VoiceChange(SVoice5* pVoice)
 	CComPtr<ISpObjectToken> pOldToken;
 	hr = m_cpVoice->GetVoice(&pOldToken);
 
-	if (SUCCEEDED(hr))
+	// GetVoice fails when no voice was selected yet and the system has no default voice
+	// (seen with Wine), set the new voice anyway.
+	if (FAILED(hr))
+		hr = m_cpVoice->SetVoice(pToken);
+	else
 	{
 		if (pOldToken != pToken)
 		{
