@@ -118,7 +118,7 @@ In `UltraTTS.ini`:
 
 ## Building
 
-Needs CMake 3.21+, a C++17 compiler, git, and Qt 6.5 or newer - the official
+Needs CMake 3.21+, a C++17 compiler, and Qt 6.5 or newer - the official
 binaries from qt.io (`~/Qt/<version>/gcc_64`) if the result is to be portable,
 since those are what gets bundled. Development packages: `libxcb` for the
 hotkeys, and the OpenGL headers Qt's CMake files ask for
@@ -130,11 +130,11 @@ cmake --build build -j
 Bin/linux-x86_64/UltraTTS
 ```
 
-The first configure downloads the third-party sources, each pinned to a commit
-or a hash (see `cmake/ThirdParty.cmake`): libpiper, espeak-ng, open_jtalk,
-sonic, miniaudio, the cld language detector, and Microsoft's prebuilt
-onnxruntime. All but onnxruntime are compiled into the executable; onnxruntime
-ships as `lib/libonnxruntime.so.1`. There is no link-time dependency on a sound
+Nothing is downloaded: the third-party code is in the repository, under
+`3rdparty/` (see the README there) - libpiper, espeak-ng, open_jtalk, sonic,
+miniaudio, the cld language detector, and Microsoft's prebuilt onnxruntime.
+All but onnxruntime are compiled into the executable; onnxruntime ships as
+`lib/libonnxruntime.so.1`. There is no link-time dependency on a sound
 system - PulseAudio (which includes PipeWire) or ALSA is loaded at run time.
 
 `-DUTTS_BUNDLE=OFF` skips copying Qt into the output directory, for quicker
@@ -191,5 +191,7 @@ that; where there is none it can use (the 2.28-era distributions have OpenSSL
 | `UGlobalHotkey/` | global hotkeys; the Linux half talks to X11 through plain libxcb |
 | `Linux/` | bundling and the portable build |
 
-Code specific to this build is inside `#ifdef USE_PIPER`; the Visual Studio
-project does not define it and does not compile `UltraTTS/Piper/`.
+Code specific to Piper is inside `#ifdef USE_PIPER`. The Visual Studio
+solution has two builds: x86 (Qt 5, SAPI 4 and 5), which does not define it and
+does not compile `UltraTTS/Piper/`, and x64 (Qt 6), which is this same Piper
+build for Windows - see `Win64.md` at the top of the repository.

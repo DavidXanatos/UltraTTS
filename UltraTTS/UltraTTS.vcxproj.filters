@@ -108,4 +108,42 @@
   <ItemGroup>
     <ResourceCompile Include="UltraTTS.rc" />
   </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Piper">
+      <UniqueIdentifier>{0B7C1F5E-6C1D-4A63-9A0B-2E7B1D4C9F10}</UniqueIdentifier>
+    </Filter>
+    <ClCompile Include="Piper\AudioPlayer.cpp">
+      <Filter>Piper</Filter>
+    </ClCompile>
+    <ClCompile Include="Piper\PiperSynth.cpp">
+      <Filter>Piper</Filter>
+    </ClCompile>
+    <ClCompile Include="Piper\RemoteControl.cpp">
+      <Filter>Piper</Filter>
+    </ClCompile>
+    <ClCompile Include="Piper\TTSPiper.cpp">
+      <Filter>Piper</Filter>
+    </ClCompile>
+    <ClCompile Include="Piper\VoiceManagerDlg.cpp">
+      <Filter>Piper</Filter>
+    </ClCompile>
+    <ClInclude Include="Piper\AudioPlayer.h">
+      <Filter>Piper</Filter>
+    </ClInclude>
+    <ClInclude Include="Piper\PiperSynth.h">
+      <Filter>Piper</Filter>
+    </ClInclude>
+    <QtMoc Include="Piper\RemoteControl.h">
+      <Filter>Piper</Filter>
+    </QtMoc>
+    <QtMoc Include="Piper\TTSPiper.h">
+      <Filter>Piper</Filter>
+    </QtMoc>
+    <QtMoc Include="Piper\VoiceManagerDlg.h">
+      <Filter>Piper</Filter>
+    </QtMoc>
+    <None Include="Piper\utf8.manifest">
+      <Filter>Piper</Filter>
+    </None>
+  </ItemGroup>
 </Project>

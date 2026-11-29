@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{6F1E0A52-3C7B-4E0D-9A41-5D2B8C7E1A01}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>espeak-ng</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+    <Import Project="thirdparty.props" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions>LIBESPEAK_NG_EXPORT=1;N_PATH_HOME=4096;PATH_ESPEAK_DATA="espeak-ng-data";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>espeak-ng;..\espeak-ng\src\include;..\espeak-ng\src\include\compat;..\espeak-ng\src\ucd-tools\src\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\common.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\mnemonics.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\error.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\ieee80.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\compiledata.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\compiledict.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\dictionary.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\encoding.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\intonation.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\langopts.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\numbers.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\phoneme.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\phonemelist.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\readclause.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\setlengths.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\soundicon.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\spect.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\ssml.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\synthdata.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\synthesize.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\tr_languages.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\translate.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\translateword.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\voices.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\wavegen.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\speech.c" />
+    <ClCompile Include="..\espeak-ng\src\libespeak-ng\espeak_api.c" />
+    <ClCompile Include="..\espeak-ng\src\ucd-tools\src\case.c" />
+    <ClCompile Include="..\espeak-ng\src\ucd-tools\src\categories.c" />
+    <ClCompile Include="..\espeak-ng\src\ucd-tools\src\ctype.c" />
+    <ClCompile Include="..\espeak-ng\src\ucd-tools\src\proplist.c" />
+    <ClCompile Include="..\espeak-ng\src\ucd-tools\src\scripts.c" />
+    <ClCompile Include="..\espeak-ng\src\ucd-tools\src\tostring.c" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

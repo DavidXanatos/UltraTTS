@@ -1,0 +1,4 @@
+# The third-party code is kept byte for byte as it came: no line end conversion,
+# neither for its sources nor for espeak-ng-data, parts of which are text files
+# that espeak-ng reads at run time.
+/3rdparty/** -text

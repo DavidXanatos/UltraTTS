@@ -19,6 +19,7 @@
 #include <QRegularExpression>
 #include "UltraTTS.h"
 #include "OptionsDlg.h"
+#include "../version.h"
 
 #include "Sapi/TTS.h"
 
@@ -305,13 +306,16 @@ void CUltraTTS::SetupHKs()
 	//SetupHK("", HK_, "Shift+Alt+Ctrl+F1");
 
 #ifdef USE_PIPER
-	// Unlike on Windows this is expected to happen: under Wayland no
-	// application can grab keys, and under X11 the desktop may hold some.
+	// On Linux this is expected to happen: under Wayland no application can
+	// grab keys, and under X11 the desktop may hold some. On Windows it means
+	// another program got there first.
 	if (!m_FailedHotkeys.isEmpty())
 	{
+#ifndef Q_OS_WIN
 		if (QGuiApplication::platformName() != "xcb")
 			ui.statusBar->showMessage(tr("Global hotkeys need X11. Bind \"UltraTTS --read\" and the other commands to keys in the desktop settings instead."), 20000);
 		else
+#endif
 			ui.statusBar->showMessage(tr("Hotkeys not available, in use by another program: %1").arg(m_FailedHotkeys.join(", ")), 20000);
 	}
 #endif
@@ -877,14 +881,49 @@ void CUltraTTS::on_actionBold_triggered()
 
 void CUltraTTS::on_actionAbout_triggered()
 {
+	QString AboutCaption = tr(
+		"<h3>About UltraTTS</h3>"
+		"<p>Version %1</p>"
+		"<p>" MY_COPYRIGHT_STRING "</p>"
+	).arg(VERSION_STR);
+
+	QString AboutText = tr(
+		"UltraTTS is an open source text to speech reader, licensed under the GPLv3.<br />"
+		"Visit <a href=\"https://github.com/DavidXanatos/UltraTTS\">github.com/DavidXanatos/UltraTTS</a> for more information.<br />"
+		"<br />"
 #ifdef USE_PIPER
-   QMessageBox::about(this, tr("About UltraTTS"), tr("<b>UltraTTS</b> %1<br>Copyright (c) 2019-2026<br><br>"
-	   "Speech by <a href=\"https://github.com/OHF-Voice/piper1-gpl\">Piper</a>, a neural text to speech engine that runs offline. "
-	   "The licenses of the bundled software are in the <i>licenses</i> folder next to the program; "
-	   "each voice comes with its own, shown in the voice manager.").arg(UTTS_VERSION));
+		"Speech: <a href=\"https://github.com/OHF-Voice/piper1-gpl\">Piper</a>, a neural text to speech engine that runs offline, "
+		"with espeak-ng, Open JTalk and ONNX Runtime.<br />"
+		"The licenses of the bundled software are in the <i>licenses</i> folder next to the program; "
+		"each voice comes with its own, shown in the voice manager.<br />"
 #else
-   QMessageBox::about(this, tr("About UltraTTS"), tr("<b>UltraTTS</b> Copyright (c) 2019-2026"));
+		"Speech: Microsoft Speech API (SAPI) 4 and 5, using the voices installed on this system.<br />"
 #endif
+		"Language detection: Compact Language Detector (CLD)<br />"
+		"Global hotkeys: UGlobalHotkey<br />"
+		"<br />"
+		"Qt %2, %3 bit<br />"
+		"Installation: %1"
+	).arg(QDir::toNativeSeparators(QCoreApplication::applicationDirPath()))
+	.arg(qVersion()).arg(QSysInfo::WordSize);
+
+	QMessageBox *msgBox = new QMessageBox(this);
+	msgBox->setAttribute(Qt::WA_DeleteOnClose);
+	msgBox->setWindowTitle(tr("About UltraTTS"));
+	msgBox->setText(AboutCaption);
+	msgBox->setInformativeText(AboutText);
+
+	// The icon is an .ico; without Qt's ico plugin the box simply has none.
+	QPixmap pix = QIcon(":/UltraTTS.ico").pixmap(64, 64);
+	if (!pix.isNull())
+		msgBox->setIconPixmap(pix);
+
+	msgBox->exec();
+}
+
+void CUltraTTS::on_actionAboutQt_triggered()
+{
+	QMessageBox::aboutQt(this);
 }
 
 void CUltraTTS::on_actionReadAll_triggered()
@@ -936,7 +975,7 @@ void CUltraTTS::on_actionRead_Clipboard_triggered()
 
 void CUltraTTS::GrabCB(ECbAction CbAction)
 {
-#ifdef USE_PIPER
+#ifndef Q_OS_WIN
 	//
 	// X11 makes selected text available as it is selected - the "primary
 	// selection", what a middle click pastes. So there is nothing to copy:

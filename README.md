@@ -19,6 +19,16 @@ Hence UltraTTS the tool provides a set of features helpful for people using TTS 
 6.) After successfully grabbed a text from clipboard the original clipboard content is restored.
 
 
+## Windows, 64 bit, with neural voices
+
+`UltraTTS.sln` builds two programs. **x86** is the one described above: Qt 5, SAPI 4 and 5, and 32 bit because SAPI 4 is. **x64** uses Qt 6 and speaks through [Piper](https://github.com/OHF-Voice/piper1-gpl) instead, a neural text to speech engine that runs offline - the same voices and voice manager as the Linux build. It needs Windows 10 or newer.
+
+Select *Release | x64* in Visual Studio and build; see [Win64.md](Win64.md) for the details.
+
+## Building from source
+
+Everything besides Qt is in the repository - Piper and the libraries it uses are in [3rdparty](3rdparty/README.md) - so a source archive builds offline, on Windows and on Linux. The *Windows* and *Linux* workflows under Actions build the releases.
+
 ## Linux
 
 UltraTTS also runs natively on Linux. There the speech comes from [Piper](https://github.com/OHF-Voice/piper1-gpl), a neural text to speech engine that runs offline, and the voices are downloaded from within the program. The build is one self-contained directory that needs nothing installed and runs on any distribution with glibc 2.28 or newer.

@@ -1,0 +1,178 @@
+name: Windows
+
+#
+# Builds the two Windows releases from UltraTTS.sln:
+#
+#   x64   Qt 6, speech by Piper   - the neural voices, as on Linux
+#   x86   Qt 5, speech by SAPI    - SAPI 4 and 5; 32 bit because SAPI 4 is
+#
+# Each becomes one zip that runs unpacked, with Qt and the VC runtime inside.
+#
+# Run by hand from the Actions tab, or by pushing a tag starting with "v" - in
+# which case the zips are also attached to the GitHub release of that tag.
+#
+on:
+  workflow_dispatch:
+  push:
+    tags: [ 'v*' ]
+
+env:
+  #
+  # Qt comes from our own builds rather than from qt.io: the Qt 6 one is the
+  # fork patched to keep running on Windows 7, the same archive Sandboxie
+  # builds with. Version, file name and hash of each are in the matrix below.
+  #
+  ghQtBuilds_user: xanasoft
+  ghQtBuilds_repo: qt-builds
+
+  #
+  # The projects are Qt VS Tools projects. On a developer's machine the
+  # extension brings the MSBuild rules that run moc, uic and rcc; here they
+  # come from the extension's stand-alone package.
+  #
+  qt_msbuild_version: "3.5.0"
+  qt_msbuild_hash: e6398999d7e2bacf2cb93839ef24e7a1be851dfc7d6e3dc7dc3e57c8efdb4ed8
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: windows-2022
+    timeout-minutes: 45
+
+    permissions:
+      contents: write   # to attach the zip to a release
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x64
+            qt_version: "6.8.4"
+            qt_arch: msvc2022_64
+            # the release only build: no debug libraries, a tenth of the size
+            qt_file: qt-everywhere-6.8.4-Windows_7-MSVC2022-x86_64-release.7z
+            qt_hash: 94e56b85a640a785415fbd2cacf70be341d16ce09fd96d98bce7e369c933ebc9
+            grab_script: grab_release_x64.cmd
+            grab_dir: full_release_x64
+
+          - platform: x86
+            qt_version: "5.15.16"
+            qt_arch: msvc2022
+            qt_file: qt-everywhere-5.15.16-Windows_10-MSVC2022-x86.7z
+            qt_hash: 6b25cb24755b158e580e73b7889a659e093012cc3d6428d2bfbff8ebad238cf2
+            grab_script: grab_release.cmd
+            grab_dir: full_release
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup msbuild
+        uses: microsoft/setup-msbuild@v3
+
+      #
+      # The archive unpacks to <version>\<arch>, so the result is
+      # Qt\6.8.4\msvc2022_64 next to the sources. Checked against its hash
+      # before anything from it is run.
+      #
+      - name: Install Qt
+        shell: cmd
+        run: |
+          curl -LsS --fail -o "%RUNNER_TEMP%\${{ matrix.qt_file }}" https://github.com/%ghQtBuilds_user%/%ghQtBuilds_repo%/releases/download/v${{ matrix.qt_version }}-ssl-lgpl/${{ matrix.qt_file }}
+          if errorlevel 1 exit /b 1
+          certutil -hashfile "%RUNNER_TEMP%\${{ matrix.qt_file }}" SHA256 | find /i "${{ matrix.qt_hash }}"
+          if errorlevel 1 (
+            echo ::error::${{ matrix.qt_file }} does not have the expected SHA256
+            exit /b 1
+          )
+          "C:\Program Files\7-Zip\7z.exe" x -aoa -o"%GITHUB_WORKSPACE%\Qt" "%RUNNER_TEMP%\${{ matrix.qt_file }}" > nul
+          if errorlevel 1 exit /b 1
+          if not exist "%GITHUB_WORKSPACE%\Qt\${{ matrix.qt_version }}\${{ matrix.qt_arch }}\bin\qmake.exe" (
+            echo ::error::no qmake.exe in Qt\${{ matrix.qt_version }}\${{ matrix.qt_arch }}\bin - the archive is laid out differently than expected
+            exit /b 1
+          )
+          echo QT_DIR=%GITHUB_WORKSPACE%\Qt\${{ matrix.qt_version }}\${{ matrix.qt_arch }}>> %GITHUB_ENV%
+
+      #
+      # QtMsBuild is where the project files look for the Qt rules before
+      # falling back to a QtMsBuild folder of their own.
+      #
+      - name: Install Qt/MSBuild
+        shell: cmd
+        run: |
+          set "ZIP=qt-vsaddin-msbuild-%qt_msbuild_version%.zip"
+          curl -LsS --fail -o "%RUNNER_TEMP%\%ZIP%" https://download.qt.io/official_releases/vsaddin/%qt_msbuild_version%/%ZIP%
+          if errorlevel 1 exit /b 1
+          certutil -hashfile "%RUNNER_TEMP%\%ZIP%" SHA256 | find /i "%qt_msbuild_hash%"
+          if errorlevel 1 (
+            echo ::error::%ZIP% does not have the expected SHA256
+            exit /b 1
+          )
+          "C:\Program Files\7-Zip\7z.exe" x -aoa -o"%GITHUB_WORKSPACE%\QtMsBuild" "%RUNNER_TEMP%\%ZIP%" > nul
+          if errorlevel 1 exit /b 1
+          echo QtMsBuild=%GITHUB_WORKSPACE%\QtMsBuild>> %GITHUB_ENV%
+
+      #
+      # The projects name the Qt to use as it is registered in Qt VS Tools on
+      # the developer's machine. QtInstall given here replaces that name with
+      # a path, for every project of the solution.
+      #
+      # Everything else UltraTTS is built from is in the repository; for x64
+      # that includes Piper and its libraries, in 3rdparty.
+      #
+      - name: Build
+        shell: cmd
+        run: msbuild /t:build UltraTTS.sln /p:Configuration=Release /p:Platform=${{ matrix.platform }} "/p:QtInstall=%QT_DIR%" -maxcpucount:8 -verbosity:minimal
+
+      #
+      # The same script as for a release made by hand: the program, Qt as
+      # windeployqt collects it, the VC runtime, and for x64 onnxruntime,
+      # espeak-ng-data and the licenses.
+      #
+      - name: Collect the release
+        shell: cmd
+        run: |
+          set "QT32DIR=%QT_DIR%"
+          set "QT64DIR=%QT_DIR%"
+          call "%GITHUB_WORKSPACE%\${{ matrix.grab_script }}"
+
+      - name: Verify the release
+        shell: cmd
+        run: |
+          set "FILES=UltraTTS.exe UGlobalHotkey.dll platforms\qwindows.dll vcruntime140.dll"
+          if "${{ matrix.platform }}"=="x64" set "FILES=%FILES% Qt6Core.dll Qt6Network.dll onnxruntime.dll espeak-ng-data\phontab licenses\piper.txt tls\qschannelbackend.dll"
+          if "${{ matrix.platform }}"=="x86" set "FILES=%FILES% Qt5Core.dll"
+          set MISSING=
+          for %%F in (%FILES%) do if not exist "${{ matrix.grab_dir }}\%%F" (
+            echo ::error::%%F is missing from the release
+            set MISSING=1
+          )
+          if defined MISSING exit /b 1
+
+      #
+      # A single top-level directory inside the archive, so unpacking cannot
+      # scatter files into the current one.
+      #
+      - name: Package
+        id: pack
+        shell: pwsh
+        run: |
+          $name = "UltraTTS-${{ github.ref_name }}-windows-${{ matrix.platform }}" -replace '[\\/]', '-'
+          New-Item -ItemType Directory staging | Out-Null
+          Copy-Item "${{ matrix.grab_dir }}" "staging\UltraTTS" -Recurse
+          & "C:\Program Files\7-Zip\7z.exe" a -tzip -mx=9 "$name.zip" ".\staging\UltraTTS" | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "file=$name.zip" >> $env:GITHUB_OUTPUT
+          Get-Item "$name.zip" | Format-List Name, Length
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: UltraTTS_windows_${{ matrix.platform }}
+          path: ${{ steps.pack.outputs.file }}
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.pack.outputs.file }}

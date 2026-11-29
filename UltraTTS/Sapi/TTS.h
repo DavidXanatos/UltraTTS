@@ -31,7 +31,7 @@ public:
 	virtual ~CTTS() {}
 
 	static CTTS*		NewTTS();
-#ifdef _WIN32
+#ifdef USE_SAPI
 	static CTTS*		NewTTS4();
 	static CTTS*		NewTTS5();
 #endif
@@ -118,7 +118,7 @@ protected:
 	int			m_MaxPitch;
 };
 
-#ifdef _WIN32
+#ifdef USE_SAPI
 
 class CTTSApi : public CTTS
 {
@@ -173,4 +173,4 @@ protected:
 
 };
 
-#endif // _WIN32
+#endif // USE_SAPI

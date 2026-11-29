@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!--
+  Makes UTF-8 the code page of the process (Windows 10 1903 and later).
+
+  Piper, espeak-ng and onnxruntime are handed file names as char strings and
+  open them with the ordinary C and Win32 "A" functions. With this, those
+  strings are UTF-8 - which is what the application passes - and a voice
+  folder under a user name with an umlaut in it just works.
+-->
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

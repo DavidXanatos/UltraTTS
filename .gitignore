@@ -1,3 +1,31 @@
-Bin/
-build/
-build-portable/
+# Linux build (CMake)
+/Bin/
+/build/
+/build-portable/
+
+# Windows build (Visual Studio)
+.vs/
+/Win32/
+/x64/
+/full_release/
+/full_release_x64/
+/UltraTTS/Debug/
+/UltraTTS/Release/
+/UltraTTS/x64/
+/UltraTTS/GeneratedFiles/
+/UGlobalHotkey/Debug/
+/UGlobalHotkey/Release/
+/UGlobalHotkey/x64/
+/cld/Debug/
+/cld/Release/
+/cld/x64/
+*.vcxproj.user
+*.aps
+
+# what a workflow run, rehearsed locally, leaves behind
+/Qt/
+/QtMsBuild/
+
+# Everything in 3rdparty belongs to the repository, prebuilt libraries
+# included - whatever an ignore rule elsewhere may say about .dll, .lib or .so.
+!/3rdparty/**

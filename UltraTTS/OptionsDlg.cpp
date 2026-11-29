@@ -35,13 +35,21 @@ COptionsDlg::COptionsDlg(QSettings*	pCfg, QWidget *parent, Qt::WindowFlags f)
 
 #ifdef USE_PIPER
 	//
-	// The Linux-only settings are added here rather than in the .ui file, which
-	// is shared with the Windows build and laid out with fixed positions. They
-	// go into the free space below "Other".
+	// The settings of the Piper builds are added here rather than in the .ui
+	// file, which is shared with the SAPI build and laid out with fixed
+	// positions. They go into the free space below "Other".
 	//
+#ifdef Q_OS_WIN
+	QGroupBox* pBox = new QGroupBox(tr("Piper"), this);
+#else
 	QGroupBox* pBox = new QGroupBox(tr("Linux"), this);
+#endif
 	pBox->setGeometry(360, 105, 191, 105);
 
+	// How the selected text is fetched is a choice only where there is an X11
+	// selection to take it from; on Windows it is always Ctrl+C.
+	m_pCtrlC = nullptr;
+#ifndef Q_OS_WIN
 	m_pCtrlC = new QCheckBox(tr("Copy with Ctrl+C"), pBox);
 	m_pCtrlC->setGeometry(10, 20, 175, 20);
 	m_pCtrlC->setToolTip(tr("By default the selected text is taken from the X11 selection, without copying anything.\n"
@@ -53,6 +61,7 @@ COptionsDlg::COptionsDlg(QSettings*	pCfg, QWidget *parent, Qt::WindowFlags f)
 		m_pCtrlC->setEnabled(false);
 		m_pCtrlC->setToolTip(tr("Needs an X11 session and the XTest library (libXtst)."));
 	}
+#endif
 
 	m_pWords = new QCheckBox(tr("Highlight words"), pBox);
 	m_pWords->setGeometry(10, 44, 175, 20);
@@ -102,7 +111,8 @@ void COptionsDlg::onApply()
 	m_pCfg->setValue("SectionDelay", ui.editDelay->text().toInt());
 
 #ifdef USE_PIPER
-	m_pCfg->setValue("GrabWithCtrlC", m_pCtrlC->isChecked());
+	if (m_pCtrlC)
+		m_pCfg->setValue("GrabWithCtrlC", m_pCtrlC->isChecked());
 	m_pCfg->setValue("Piper/WordHighlight", m_pWords->isChecked());
 	m_pCfg->setValue("Piper/MaxModelSpeed", m_pModelSpeed->value() / 100.0);
 #endif

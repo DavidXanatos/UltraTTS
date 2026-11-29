@@ -359,6 +359,7 @@
     <property name="title">
      <string>Help</string>
     </property>
+    <addaction name="actionAboutQt"/>
     <addaction name="actionAbout"/>
    </widget>
    <widget class="QMenu" name="menuOptions">
@@ -608,13 +609,18 @@
     <string>Ctrl+U</string>
    </property>
   </action>
+  <action name="actionAboutQt">
+   <property name="text">
+    <string>About the Qt Framework</string>
+   </property>
+  </action>
   <action name="actionAbout">
    <property name="icon">
     <iconset resource="UltraTTS.qrc">
      <normaloff>:/images/info.png</normaloff>:/images/info.png</iconset>
    </property>
    <property name="text">
-    <string>About</string>
+    <string>About UltraTTS</string>
    </property>
   </action>
   <action name="actionRead">

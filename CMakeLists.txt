@@ -1,15 +1,29 @@
 cmake_minimum_required(VERSION 3.21)
 
+# The version is written down once, in version.h, for all platforms.
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/version.h" UTTS_VERSION_LINES
+    REGEX "^#define[ \t]+VERSION_(MJR|MIN|REV)[ \t]+[0-9]+")
+foreach(part MJR MIN REV)
+    string(REGEX MATCH "VERSION_${part}[ \t]+([0-9]+)" _ "${UTTS_VERSION_LINES}")
+    set(UTTS_VERSION_${part} "${CMAKE_MATCH_1}")
+endforeach()
+if(UTTS_VERSION_MJR STREQUAL "" OR UTTS_VERSION_MIN STREQUAL "" OR UTTS_VERSION_REV STREQUAL "")
+    message(FATAL_ERROR "could not read the version from version.h")
+endif()
+
 project(UltraTTS
-    VERSION 1.1.0
+    VERSION ${UTTS_VERSION_MJR}.${UTTS_VERSION_MIN}.${UTTS_VERSION_REV}
     DESCRIPTION "UltraTTS - a text to speech reader"
     LANGUAGES C CXX
 )
 
 #
-# This is the Linux build. Windows keeps using UltraTTS.sln, where the speech
-# comes from SAPI 4 and 5; here it comes from Piper, a neural TTS that runs
-# offline, and the voices are downloaded from within the application.
+# This is the Linux build. Windows uses UltraTTS.sln, which has two builds: x86
+# with Qt 5, where the speech comes from SAPI 4 and 5, and x64 with Qt 6, where
+# it comes from Piper as it does here - a neural TTS that runs offline, with
+# voices that are downloaded from within the application.
+#
+# Nothing is downloaded while building: everything besides Qt is in 3rdparty/.
 #
 # The result is one self-contained directory, Bin/linux-<arch>, that can be
 # copied anywhere: the application, its libraries in lib/, and - once
@@ -109,8 +123,7 @@ set_source_files_properties(
 target_include_directories(UltraTTS PRIVATE UltraTTS UGlobalHotkey)
 target_compile_definitions(UltraTTS PRIVATE
     USE_PIPER
-    UGLOBALHOTKEY_NOEXPORT
-    UTTS_VERSION="${PROJECT_VERSION}")
+    UGLOBALHOTKEY_NOEXPORT)
 
 target_link_libraries(UltraTTS PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network

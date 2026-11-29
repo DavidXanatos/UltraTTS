@@ -5,6 +5,18 @@
 #include <list>
 #include <stdexcept>
 
+#ifdef _WIN32
+// Both libraries are linked statically. Their headers know only "building the
+// DLL" and "using the DLL" on Windows; the former is the one that declares
+// plain functions.
+#ifndef LIBESPEAK_NG_EXPORT
+#define LIBESPEAK_NG_EXPORT 1
+#endif
+#ifndef BUILDING_LIBPIPER
+#define BUILDING_LIBPIPER
+#endif
+#endif
+
 #include <espeak-ng/speak_lib.h>
 
 #include "piper.h"

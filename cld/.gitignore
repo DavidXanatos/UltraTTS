@@ -1,0 +1,29 @@
+# Autotools
+compile
+config.log
+config.status
+missing
+mkinstalldirs
+.deps
+autom4te.cache
+Makefile
+/tests/Makefile
+libtool
+
+
+# Ports (node)
+ports/node/build
+ports/node/node_modules
+ports/node/cld.node
+
+# Ports (python)
+ports/python/testData.pyc
+
+# Ports (ruby)
+ports/ruby/pkg/
+
+# Build artifacts
+*.o
+*.lo
+*.la
+.libs

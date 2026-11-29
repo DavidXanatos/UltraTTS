@@ -124,6 +124,7 @@ private slots:
     void on_actionUnderline_triggered();
     void on_actionItalic_triggered();
     void on_actionAbout_triggered();
+    void on_actionAboutQt_triggered();
 	void on_actionConfiguration_triggered();
 
 	void on_actionReadAll_triggered();

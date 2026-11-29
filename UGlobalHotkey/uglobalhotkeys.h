@@ -23,7 +23,6 @@
 #include "uexception.h"
 #include "uglobal.h"
 
-#if defined(Q_OS_LINUX)
 // The type of the result argument of native event handlers.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 typedef qintptr UNativeEventResult;
@@ -31,6 +30,7 @@ typedef qintptr UNativeEventResult;
 typedef long UNativeEventResult;
 #endif
 
+#if defined(Q_OS_LINUX)
 struct UHotkeyData {
     unsigned int keyCode;
     int mods;
@@ -58,8 +58,8 @@ public:
     ~UGlobalHotkeys();
 protected:
     #if defined(Q_OS_WIN)
-    bool winEvent (MSG * message, long * result);
-    bool nativeEvent(const QByteArray &eventType, void *message, long *result);
+    bool winEvent (MSG * message, UNativeEventResult * result);
+    bool nativeEvent(const QByteArray &eventType, void *message, UNativeEventResult *result);
     #elif defined(Q_OS_LINUX)
     bool nativeEventFilter(const QByteArray &eventType, void *message, UNativeEventResult *result);
     bool linuxEvent(void *message);

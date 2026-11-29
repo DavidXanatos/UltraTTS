@@ -8,7 +8,8 @@
 
 int main(int argc, char *argv[])
 {
-#ifdef _WIN32
+#if defined(_WIN32) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+	// Qt 6 makes the process DPI aware itself, per monitor, and must be left to.
 	SetProcessDPIAware();
 #endif
 	QApplication a(argc, argv);
@@ -19,7 +20,8 @@ int main(int argc, char *argv[])
 	// start brings its window up, "UltraTTS --read" and friends do what the
 	// global hotkeys do. That makes them bindable in the desktop's own
 	// shortcut settings, which is the only way to get global hotkeys where an
-	// application cannot grab keys itself - under Wayland, that is.
+	// application cannot grab keys itself - under Wayland, that is. On Windows
+	// it serves scripts and shortcuts.
 	//
 	QString Command;
 	if (!CRemoteControl::ParseArguments(a.arguments(), Command))

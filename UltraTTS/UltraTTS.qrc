@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file>UltraTTS.ico</file>
         <file>images/info.png</file>
         <file>images/new.png</file>
         <file>images/open.png</file>

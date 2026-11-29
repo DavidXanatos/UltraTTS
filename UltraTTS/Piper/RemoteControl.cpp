@@ -5,7 +5,9 @@
 #include <QLocalSocket>
 
 #include <cstdio>
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 CRemoteControl::CRemoteControl(QObject* parent)
 	: QObject(parent)
@@ -16,7 +18,13 @@ CRemoteControl::CRemoteControl(QObject* parent)
 QString CRemoteControl::ServerName()
 {
 	// Per user: two people on one machine each get their own UltraTTS.
+#ifdef _WIN32
+	// The name of a pipe here; the user's name is hashed because it may
+	// contain anything.
+	return QString("UltraTTS-%1").arg((qulonglong)qHash(qEnvironmentVariable("USERNAME").toLower()));
+#else
 	return QString("UltraTTS-%1").arg((qulonglong)getuid());
+#endif
 }
 
 bool CRemoteControl::ParseArguments(const QStringList& Arguments, QString& Command)
