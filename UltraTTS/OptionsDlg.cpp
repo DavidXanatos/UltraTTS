@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "OptionsDlg.h"
+#include "Utils/Functions.h"
 
 
 COptionsDlg::COptionsDlg(QSettings*	pCfg, QWidget *parent, Qt::WindowFlags f)
@@ -31,6 +32,47 @@ COptionsDlg::COptionsDlg(QSettings*	pCfg, QWidget *parent, Qt::WindowFlags f)
 	ui.editDelay->setText(QString::number(m_pCfg->value("SectionDelay", 750).toInt()));
 
 	ui.editDelay->setValidator(new QIntValidator(0, 10000, this));
+
+#ifdef USE_PIPER
+	//
+	// The Linux-only settings are added here rather than in the .ui file, which
+	// is shared with the Windows build and laid out with fixed positions. They
+	// go into the free space below "Other".
+	//
+	QGroupBox* pBox = new QGroupBox(tr("Linux"), this);
+	pBox->setGeometry(360, 105, 191, 105);
+
+	m_pCtrlC = new QCheckBox(tr("Copy with Ctrl+C"), pBox);
+	m_pCtrlC->setGeometry(10, 20, 175, 20);
+	m_pCtrlC->setToolTip(tr("By default the selected text is taken from the X11 selection, without copying anything.\n"
+		"Check this to send Ctrl+C instead, as on Windows, for programs whose selection is not picked up.\n"
+		"Careful: in a terminal Ctrl+C interrupts the running program."));
+	m_pCtrlC->setChecked(m_pCfg->value("GrabWithCtrlC", false).toBool());
+	if (!CanSendCtrlC())
+	{
+		m_pCtrlC->setEnabled(false);
+		m_pCtrlC->setToolTip(tr("Needs an X11 session and the XTest library (libXtst)."));
+	}
+
+	m_pWords = new QCheckBox(tr("Highlight words"), pBox);
+	m_pWords->setGeometry(10, 44, 175, 20);
+	m_pWords->setToolTip(tr("Highlight the word being read instead of the sentence.\n"
+		"Piper does not report word positions, so the word is estimated and may be off by one or two."));
+	m_pWords->setChecked(m_pCfg->value("Piper/WordHighlight", false).toBool());
+
+	QLabel* pLabel = new QLabel(tr("Voice speed limit"), pBox);
+	pLabel->setGeometry(10, 72, 110, 20);
+	m_pModelSpeed = new QSpinBox(pBox);
+	m_pModelSpeed->setGeometry(118, 70, 63, 24);
+	m_pModelSpeed->setRange(100, 300);
+	m_pModelSpeed->setSingleStep(10);
+	m_pModelSpeed->setSuffix("%");
+	m_pModelSpeed->setValue(qRound(m_pCfg->value("Piper/MaxModelSpeed", 1.5).toDouble() * 100));
+	QString Tip = tr("Up to this rate the voice itself speaks faster; beyond it the audio is sped up instead.\n"
+		"Lower it if fast speech sounds slurred, raise it if it sounds choppy.");
+	pLabel->setToolTip(Tip);
+	m_pModelSpeed->setToolTip(Tip);
+#endif
 }
 
 
@@ -58,4 +100,10 @@ void COptionsDlg::onApply()
 	m_pCfg->setValue("PlaySound", ui.chkBeep->isChecked());
 	m_pCfg->setValue("SysTray", ui.chkSysTray->isChecked());
 	m_pCfg->setValue("SectionDelay", ui.editDelay->text().toInt());
+
+#ifdef USE_PIPER
+	m_pCfg->setValue("GrabWithCtrlC", m_pCtrlC->isChecked());
+	m_pCfg->setValue("Piper/WordHighlight", m_pWords->isChecked());
+	m_pCfg->setValue("Piper/MaxModelSpeed", m_pModelSpeed->value() / 100.0);
+#endif
 }

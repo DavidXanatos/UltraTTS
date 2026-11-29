@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "TTS.h"
 
+#ifdef _WIN32
+
 #include "TTS4.h"
 #include "TTS5.h"
 
@@ -19,6 +21,18 @@ CTTS* CTTS::NewTTS5()
 {
 	return new CTTS5();
 }
+
+#else
+
+// Everywhere else the speech comes from Piper.
+#include "../Piper/TTSPiper.h"
+
+CTTS* CTTS::NewTTS()
+{
+	return new CTTSPiper();
+}
+
+#endif
 
 /////////////////////////////////////////////////////////////////////
 
@@ -41,6 +55,8 @@ CTTS_Impl::CTTS_Impl()
 }
 
 /////////////////////////////////////////////////////////////////////
+
+#ifdef _WIN32
 
 const wchar_t CTTSApi::Voices_Platform[] = L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech Server\\v11.0\\Voices";
 const wchar_t CTTSApi::Voices_OneCore[] = L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices";
@@ -267,3 +283,5 @@ void CTTSApi::ClearVoices()
 	m_pTTS5->ClearVoices();
 	m_pTTS4->ClearVoices();
 }
+
+#endif // _WIN32

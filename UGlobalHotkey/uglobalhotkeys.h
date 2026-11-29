@@ -4,9 +4,17 @@
 #include <QAbstractNativeEventFilter>
 #include <QSet>
 
-#if defined(Q_OS_LINUX)
-#include "xcb/xcb.h"
-#include "xcb/xcb_keysyms.h"
+//
+// On Linux global hotkeys are an X11 feature: keys are grabbed on the root
+// window. Building without libxcb (UGLOBALHOTKEY_NO_X11) or running without an
+// X11 connection - under Wayland - leaves this class in place but inert.
+//
+#if defined(Q_OS_LINUX) && !defined(UGLOBALHOTKEY_NO_X11)
+#define UGLOBALHOTKEY_X11
+#endif
+
+#if defined(UGLOBALHOTKEY_X11)
+#include <xcb/xcb.h>
 #elif defined(Q_OS_MAC)
 #include <Carbon/Carbon.h>
 #endif
@@ -16,8 +24,15 @@
 #include "uglobal.h"
 
 #if defined(Q_OS_LINUX)
+// The type of the result argument of native event handlers.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+typedef qintptr UNativeEventResult;
+#else
+typedef long UNativeEventResult;
+#endif
+
 struct UHotkeyData {
-    xcb_keycode_t keyCode;
+    unsigned int keyCode;
     int mods;
     bool operator ==(const UHotkeyData& data) const {
         return data.keyCode == this->keyCode && data.mods == this->mods;
@@ -37,14 +52,17 @@ public:
     void registerHotkey(const UKeySequence& keySeq, size_t id = 1);
     void unregisterHotkey(size_t id = 1);
     void unregisterAllHotkeys();
+    // Whether the hotkey is in effect. Registering can fail without notice,
+    // most commonly because another program holds the key combination.
+    bool isRegistered(size_t id) const;
     ~UGlobalHotkeys();
 protected:
     #if defined(Q_OS_WIN)
     bool winEvent (MSG * message, long * result);
     bool nativeEvent(const QByteArray &eventType, void *message, long *result);
     #elif defined(Q_OS_LINUX)
-    bool nativeEventFilter(const QByteArray &eventType, void *message, long *result);
-    bool linuxEvent(xcb_generic_event_t *message);
+    bool nativeEventFilter(const QByteArray &eventType, void *message, UNativeEventResult *result);
+    bool linuxEvent(void *message);
     void regLinuxHotkey(const UKeySequence& keySeq, size_t id);
     void unregLinuxHotkey(size_t id);
     #endif
@@ -59,9 +77,10 @@ private:
     QSet<size_t> Registered;
     #elif defined(Q_OS_LINUX)
     QHash<size_t, UHotkeyData> Registered;
+    #if defined(UGLOBALHOTKEY_X11)
     xcb_connection_t* X11Connection;
     xcb_window_t X11Wid;
-    xcb_key_symbols_t* X11KeySymbs;
+    #endif
     #elif defined(Q_OS_MAC)
     QHash<size_t, EventHotKeyRef> HotkeyRefs;
     #endif

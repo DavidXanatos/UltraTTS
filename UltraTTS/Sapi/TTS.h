@@ -31,8 +31,10 @@ public:
 	virtual ~CTTS() {}
 
 	static CTTS*		NewTTS();
+#ifdef _WIN32
 	static CTTS*		NewTTS4();
 	static CTTS*		NewTTS5();
+#endif
 
 	virtual bool		Speak(const std::wstring& str, bool ProcessXML = false) = 0;
 	virtual bool		Speak2Wave(const std::wstring& path, const std::wstring& str, bool ProcessXML = false) = 0;
@@ -116,6 +118,8 @@ protected:
 	int			m_MaxPitch;
 };
 
+#ifdef _WIN32
+
 class CTTSApi : public CTTS
 {
 public:
@@ -168,3 +172,5 @@ protected:
 
 
 };
+
+#endif // _WIN32

@@ -1,0 +1,10 @@
+#
+# Build image for a portable Linux UltraTTS; see portable-setup.sh for what goes
+# into it and why it is AlmaLinux 8.
+#
+FROM almalinux:8
+
+COPY portable-setup.sh /tmp/portable-setup.sh
+RUN sh /tmp/portable-setup.sh
+
+WORKDIR /src

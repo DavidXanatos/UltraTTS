@@ -10,15 +10,38 @@ inline size_t QtKeyToWin(size_t key) {
 
     return key;
 }
-#elif defined(Q_OS_LINUX)
+#elif defined(Q_OS_LINUX) && !defined(UGLOBALHOTKEY_NO_X11)
+
 #include "ukeysequence.h"
-#include "xcb/xcb.h"
-#include "xcb/xcb_keysyms.h"
-#include "X11/keysym.h"
+#include <xcb/xcb.h>
 
 struct UKeyData {
     int key;
     int mods;
+};
+
+// X11 keysyms of the keys that have no character. The values are part of the
+// X protocol; they are spelled out here to not need the Xlib headers for them.
+static const struct { int qt; int keysym; } U_SPECIAL_KEYS[] = {
+    { Qt::Key_Escape,    0xff1b },
+    { Qt::Key_Tab,       0xff09 },
+    { Qt::Key_Backspace, 0xff08 },
+    { Qt::Key_Return,    0xff0d },
+    { Qt::Key_Enter,     0xff8d },
+    { Qt::Key_Insert,    0xff63 },
+    { Qt::Key_Delete,    0xffff },
+    { Qt::Key_Pause,     0xff13 },
+    { Qt::Key_Print,     0xff61 },
+    { Qt::Key_Home,      0xff50 },
+    { Qt::Key_End,       0xff57 },
+    { Qt::Key_Left,      0xff51 },
+    { Qt::Key_Up,        0xff52 },
+    { Qt::Key_Right,     0xff53 },
+    { Qt::Key_Down,      0xff54 },
+    { Qt::Key_PageUp,    0xff55 },
+    { Qt::Key_PageDown,  0xff56 },
+    { Qt::Key_ScrollLock, 0xff14 },
+    { Qt::Key_Menu,      0xff67 },
 };
 
 inline UKeyData QtKeyToLinux(const UKeySequence &keySeq)
@@ -34,12 +57,26 @@ inline UKeyData QtKeyToLinux(const UKeySequence &keySeq)
     // Key conversion
     // Qt's F keys need conversion
     if (data.key >= Qt::Key_F1 && data.key <= Qt::Key_F35) {
-        const size_t DIFF = Qt::Key_F1 - XK_F1;
-        data.key -= DIFF;
+        const int XK_F1_VALUE = 0xffbe;
+        data.key = XK_F1_VALUE + (data.key - Qt::Key_F1);
+    } else if (data.key >= Qt::Key_A && data.key <= Qt::Key_Z) {
+        // Qt names letter keys by the capital, X11 has the key produce the
+        // small letter
+        data.key += 'a' - 'A';
     } else if (data.key >= Qt::Key_Space && data.key <= Qt::Key_QuoteLeft) {
         // conversion is not necessary, if the value in the range Qt::Key_Space - Qt::Key_QuoteLeft
     } else {
-        throw UException("Invalid hotkey: key conversion is not defined");
+        bool found = false;
+        for (const auto &special : U_SPECIAL_KEYS) {
+            if (special.qt == data.key) {
+                data.key = special.keysym;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            throw UException("Invalid hotkey: key conversion is not defined");
+        }
     }
 
     // Modifiers conversion

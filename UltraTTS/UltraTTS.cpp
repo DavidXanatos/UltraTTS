@@ -16,10 +16,25 @@
 #include <QFont>
 #include <QFontDialog>
 #include <QClipboard>
+#include <QRegularExpression>
 #include "UltraTTS.h"
 #include "OptionsDlg.h"
 
 #include "Sapi/TTS.h"
+
+#ifdef USE_PIPER
+#include "Piper/TTSPiper.h"
+#include "Piper/VoiceManagerDlg.h"
+#endif
+
+// Whether printing is available: only with the PrintSupport module, and then
+// only if Qt was built with printer support. QT_CONFIG(printer) cannot be
+// asked without the module, the feature is not even defined then.
+#if defined(QT_PRINTSUPPORT_LIB)
+#if QT_CONFIG(printer)
+#define UTTS_PRINTER
+#endif
+#endif
 
 
 #include "Utils/LangDetect.h"
@@ -51,7 +66,7 @@ CUltraTTS::CUltraTTS(QWidget *parent)
 {
 	ui.setupUi(this);
 // Disable menu actions for unavailable features
-#if !QT_CONFIG(printer)
+#ifndef UTTS_PRINTER
     ui.actionPrint->setEnabled(false);
 #endif
 
@@ -140,7 +155,31 @@ CUltraTTS::CUltraTTS(QWidget *parent)
 
 	ui.chkFilter->setCheckState((Qt::CheckState)(m_pCfg->value("TTS_Filter").toInt()));
 
+#ifdef USE_PIPER
+	// Piper's rate is a percentage of the voice's natural pace, and is kept
+	// per voice (see SelectSpeaker); this is what a voice starts out with.
+	m_pTTS->SetRate(m_pCfg->value("TTS_Rate", 100).toInt());
+	if (CTTSPiper* pPiper = dynamic_cast<CTTSPiper*>(m_pTTS))
+	{
+		pPiper->Configure(m_pCfg);
+		connect(pPiper, SIGNAL(Error(QString)), this, SLOT(on_tts_error(QString)));
+	}
+
+	// There is nothing to rescan a registry for here; voices are downloaded,
+	// so next to the reload button goes one that opens the voice manager.
+	ui.btnReloadSAPI->setToolTip(tr("Reload the installed voices"));
+	QPushButton* pVoices = new QPushButton(tr("Voices..."));
+	pVoices->setToolTip(tr("Download and remove voices"));
+	pVoices->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+	ui.horizontalLayout->insertWidget(ui.horizontalLayout->indexOf(ui.btnReloadSAPI) + 1, pVoices);
+	connect(pVoices, SIGNAL(clicked()), SLOT(on_voice_manager()));
+
+	QAction* pVoiceManager = new QAction(tr("Voice Manager..."), this);
+	connect(pVoiceManager, SIGNAL(triggered()), SLOT(on_voice_manager()));
+	ui.menuOptions->insertAction(ui.actionConfiguration, pVoiceManager);
+#else
 	m_pTTS->SetRate(m_pCfg->value("TTS_Rate", 0).toInt());
+#endif
 	m_pTTS->SetVolume(m_pCfg->value("TTS_Volume", 100).toInt());
 
 	ReloadVoices();
@@ -148,15 +187,29 @@ CUltraTTS::CUltraTTS(QWidget *parent)
 	if (m_bAuto)
 	{
 		QString Lang;
+#ifdef Q_OS_WIN
 		const LANGID langId = GetUserDefaultUILanguage();
 		WCHAR langName[1000] = { 0 };
 		GetLocaleInfoW(MAKELCID(langId, SORT_DEFAULT), LOCALE_SENGLANGUAGE, langName, sizeof langName / sizeof langName[0] - 1);
 		Lang = QString::fromWCharArray(langName);
+#else
+		Lang = QLocale::languageToString(QLocale::system().language());
+#endif
 
-		QString Speaker = m_pCfg->value(Lang + "_Speaker", "").toString();
+		QString Speaker = SpeakerForLanguage(Lang);
 		if (!Speaker.isEmpty())
 			SelectSpeaker(Speaker);
 	}
+
+#ifdef USE_PIPER
+	// With no voice selected the sliders would keep the ranges from the .ui
+	// file, which are SAPI's.
+	if (m_CurSpeaker.isEmpty())
+		UpdateControls();
+
+	if (m_Voices.empty())
+		QTimer::singleShot(0, this, SLOT(on_voice_manager()));
+#endif
 
 	m_pHotkeyManager = new UGlobalHotkeys(this);
 	m_pHotkeyManager->hide(); // it's a QWidget child, if shown its invisible native window covers the File menu
@@ -238,6 +291,9 @@ void CUltraTTS::changeEvent(QEvent *event)
 void CUltraTTS::SetupHKs()
 {
 	m_pHotkeyManager->unregisterAllHotkeys();
+#ifdef USE_PIPER
+	m_FailedHotkeys.clear();
+#endif
 
 	SetupHK("CopyAndRead", HK_READ, "F1");
 	SetupHK("CopyAndReadNow", HK_READ_NOW, "Alt+F1");
@@ -247,6 +303,18 @@ void CUltraTTS::SetupHKs()
 	SetupHK("StopReading", HK_STOP, "Ctrl+Alt+F1");
 	SetupHK("CopyAndAdd", HK_COPY, "Shift+F1");
 	//SetupHK("", HK_, "Shift+Alt+Ctrl+F1");
+
+#ifdef USE_PIPER
+	// Unlike on Windows this is expected to happen: under Wayland no
+	// application can grab keys, and under X11 the desktop may hold some.
+	if (!m_FailedHotkeys.isEmpty())
+	{
+		if (QGuiApplication::platformName() != "xcb")
+			ui.statusBar->showMessage(tr("Global hotkeys need X11. Bind \"UltraTTS --read\" and the other commands to keys in the desktop settings instead."), 20000);
+		else
+			ui.statusBar->showMessage(tr("Hotkeys not available, in use by another program: %1").arg(m_FailedHotkeys.join(", ")), 20000);
+	}
+#endif
 }
 
 void CUltraTTS::SetupHK(const QString& name, size_t id, const QString& seq)
@@ -254,8 +322,20 @@ void CUltraTTS::SetupHK(const QString& name, size_t id, const QString& seq)
 	if (m_pCfg->value("UseHotKey_" + name, true).toBool())
 	{
 		QString HK = m_pCfg->value("HotKey_" + name, seq).toString();
-		if(!HK.isEmpty())
-			m_pHotkeyManager->registerHotkey(HK, id);
+		if (!HK.isEmpty())
+		{
+			// A key sequence the hotkey library cannot make sense of must not
+			// take the application down with it.
+			try {
+				m_pHotkeyManager->registerHotkey(HK, id);
+			}
+			catch (UException&) {}
+
+#ifdef USE_PIPER
+			if (!m_pHotkeyManager->isRegistered(id))
+				m_FailedHotkeys.append(HK);
+#endif
+		}
 	}
 }
 
@@ -297,6 +377,10 @@ void CUltraTTS::on_reload_sapi()
 
 void CUltraTTS::ReloadVoices()
 {
+#ifdef USE_PIPER
+	m_pTTS->ClearVoices();
+	m_pTTS->EnumVoices(CVoiceManagerDlg::VoicesDir(m_pCfg).toStdWString());
+#else
 	QStringList Stores = m_pCfg->value("TTS_Stores").toStringList();
 	if (Stores.isEmpty())
 	{
@@ -316,6 +400,7 @@ void CUltraTTS::ReloadVoices()
 	
 	if(m_pCfg->value("TTS_Sapi4", true).toBool())
 		m_pTTS->EnumVoices();
+#endif
 
 	m_Voices = m_pTTS->GetVoices();
 
@@ -346,15 +431,54 @@ void CUltraTTS::on_voice_selected(int index)
 	SelectSpeaker(QString::fromStdWString(voice->Name));
 }
 
+//
+// The voice to read a language with: the one chosen for it, and - where voices
+// come and go with a download - any other voice of that language if none was
+// chosen or the chosen one is no longer installed.
+//
+QString CUltraTTS::SpeakerForLanguage(const QString& Lang)
+{
+	QString Speaker = m_pCfg->value(Lang + "_Speaker", "").toString();
+#ifdef USE_PIPER
+	QString First;
+	for (size_t i = 0; i < m_Voices.size(); i++)
+	{
+		QString Name = QString::fromStdWString(m_Voices[i]->Name);
+		if (Name == Speaker)
+			return Speaker;
+		if (First.isEmpty() && QString::fromStdWString(m_Voices[i]->Lang) == Lang)
+			First = Name;
+	}
+	Speaker = First;
+#endif
+	return Speaker;
+}
+
 bool CUltraTTS::SelectSpeaker(const QString& Speaker)
 {
 	if (!m_pTTS->SelectVoice(Speaker.toStdWString()))
 		return false;
 
-	m_bHold = true;
+	m_CurSpeaker = Speaker;
+
+#ifdef USE_PIPER
+	// Each voice keeps its own rate and pitch: what is comfortable differs
+	// from voice to voice, and all the more between languages.
+	m_pTTS->SetRate(m_pCfg->value("VoiceRate/" + Speaker, m_pCfg->value("TTS_Rate", 100)).toInt());
+	m_pTTS->SetPitch(m_pCfg->value("VoicePitch/" + Speaker, 100).toInt());
+#endif
 
 	ui.statusBar->showMessage(Speaker);
-	
+
+	UpdateControls();
+
+	return true;
+}
+
+void CUltraTTS::UpdateControls()
+{
+	m_bHold = true;
+
 	ui.sliderRate->setRange(m_pTTS->GetMinRate(), m_pTTS->GetMaxRate());
 	ui.sliderRate->setValue(m_pTTS->GetRate());
 	ui.minRate->setText(QString::number(m_pTTS->GetMinRate()));
@@ -372,8 +496,6 @@ bool CUltraTTS::SelectSpeaker(const QString& Speaker)
 	ui.sliderVolume->setValue(m_pTTS->GetVolume());
 
 	m_bHold = false;
-
-	return true;
 }
 
 void CUltraTTS::on_rate(int index)
@@ -381,6 +503,10 @@ void CUltraTTS::on_rate(int index)
 	if (m_bHold)
 		return;
 	m_pCfg->setValue("TTS_Rate", index);
+#ifdef USE_PIPER
+	if (!m_CurSpeaker.isEmpty())
+		m_pCfg->setValue("VoiceRate/" + m_CurSpeaker, index);
+#endif
 	m_pTTS->SetRate(index);
 	ui.curRate->setText(QString::number(m_pTTS->GetRate()));
 }
@@ -389,6 +515,10 @@ void CUltraTTS::on_pitch(int index)
 {
 	if (m_bHold)
 		return;
+#ifdef USE_PIPER
+	if (!m_CurSpeaker.isEmpty())
+		m_pCfg->setValue("VoicePitch/" + m_CurSpeaker, index);
+#endif
 	m_pTTS->SetPitch(index);
 	ui.curPitch->setText(QString::number(m_pTTS->GetPitch()));
 }
@@ -544,12 +674,12 @@ QString FormatTime(quint64 Time, bool ms = false)
 	int hours = Time % 24;
 	int days = Time / 24;
 	if(ms && (minutes == 0) && (hours == 0) && (days == 0))
-		return QString().sprintf("%02d.%04d", seconds, miliseconds);
+		return QString::asprintf("%02d.%04d", seconds, miliseconds);
 	if((hours == 0) && (days == 0))
-		return QString().sprintf("%02d:%02d", minutes, seconds);
+		return QString::asprintf("%02d:%02d", minutes, seconds);
 	if (days == 0)
-		return QString().sprintf("%02d:%02d:%02d", hours, minutes, seconds);
-	return QString().sprintf("%dd%02d:%02d:%02d", days, hours, minutes, seconds);
+		return QString::asprintf("%02d:%02d:%02d", hours, minutes, seconds);
+	return QString::asprintf("%dd%02d:%02d:%02d", days, hours, minutes, seconds);
 }
 
 void CUltraTTS::OnProgress(int pos, int len, int total)
@@ -582,7 +712,7 @@ void CUltraTTS::OnProgress(int pos, int len, int total)
 		if (len == 0) // sapi 4
 		{
 			QString text = edit()->toPlainText().mid(pos);
-			int tmp = text.indexOf(QRegExp("[\\s.,:;-_+*#/?\"'§$%&{}()\\[\\]=]"));
+			int tmp = text.indexOf(QRegularExpression("[\\s.,:;-_+*#/?\"'§$%&{}()\\[\\]=]"));
 			if(tmp != -1)
 				len = tmp;
 		}
@@ -681,7 +811,7 @@ void CUltraTTS::on_actionSave_as_triggered()
 
 void CUltraTTS::on_actionPrint_triggered()
 {
-#if QT_CONFIG(printer)
+#ifdef UTTS_PRINTER
     QPrinter printDev;
 #if QT_CONFIG(printdialog)
     QPrintDialog dialog(&printDev, this);
@@ -689,7 +819,7 @@ void CUltraTTS::on_actionPrint_triggered()
         return;
 #endif // QT_CONFIG(printdialog)
 	edit()->print(&printDev);
-#endif // QT_CONFIG(printer)
+#endif // UTTS_PRINTER
 }
 
 void CUltraTTS::on_actionExit_triggered()
@@ -747,7 +877,14 @@ void CUltraTTS::on_actionBold_triggered()
 
 void CUltraTTS::on_actionAbout_triggered()
 {
+#ifdef USE_PIPER
+   QMessageBox::about(this, tr("About UltraTTS"), tr("<b>UltraTTS</b> %1<br>Copyright (c) 2019-2026<br><br>"
+	   "Speech by <a href=\"https://github.com/OHF-Voice/piper1-gpl\">Piper</a>, a neural text to speech engine that runs offline. "
+	   "The licenses of the bundled software are in the <i>licenses</i> folder next to the program; "
+	   "each voice comes with its own, shown in the voice manager.").arg(UTTS_VERSION));
+#else
    QMessageBox::about(this, tr("About UltraTTS"), tr("<b>UltraTTS</b> Copyright (c) 2019-2026"));
+#endif
 }
 
 void CUltraTTS::on_actionReadAll_triggered()
@@ -799,7 +936,29 @@ void CUltraTTS::on_actionRead_Clipboard_triggered()
 
 void CUltraTTS::GrabCB(ECbAction CbAction)
 {
-	m_CbTimeOut = QDateTime::currentDateTime().toTime_t() + 3;
+#ifdef USE_PIPER
+	//
+	// X11 makes selected text available as it is selected - the "primary
+	// selection", what a middle click pastes. So there is nothing to copy:
+	// no Ctrl+C sent to whatever has the focus, and the clipboard is left
+	// alone. That matters more here than on Windows, because in a terminal
+	// Ctrl+C does not copy, it interrupts the running program.
+	//
+	// The Windows way remains available as an option, for the few programs
+	// that do not maintain a primary selection.
+	//
+	if (!m_pCfg->value("GrabWithCtrlC", false).toBool() || !CanSendCtrlC())
+	{
+		QString text = QApplication::clipboard()->text(QClipboard::Selection);
+		if (text.trimmed().isEmpty())
+			ui.statusBar->showMessage(tr("No text is selected"), 3000);
+		else
+			ProcessGrabbed(text, CbAction);
+		return;
+	}
+#endif
+
+	m_CbTimeOut = QDateTime::currentDateTime().toSecsSinceEpoch() + 3;
 
 	m_old_text = QApplication::clipboard()->text();
 	QApplication::clipboard()->clear();
@@ -825,22 +984,30 @@ void CUltraTTS::on_clipboard()
 
 	m_CbTimeOut = 0;
 
+	ECbAction CbAction = m_CbAction;
+	m_CbAction = eNone;
+	ProcessGrabbed(text, CbAction);
+
+	QApplication::clipboard()->setText(m_old_text);
+}
+
+void CUltraTTS::ProcessGrabbed(QString& text, ECbAction CbAction)
+{
 	if(m_pCfg->value("PlaySound", true).toBool())
 		QApplication::beep();
 
-	switch (m_CbAction)
+	switch (CbAction)
 	{
 	case eReadNow:
 	case eRead:
-		ReadCB(text, m_CbAction == eReadNow);
+		ReadCB(text, CbAction == eReadNow);
 		break;
 	case eInsert:
 		InsertCB(text);
 		break;
+	default:
+		break;
 	}
-	m_CbAction = eNone;
-
-	QApplication::clipboard()->setText(m_old_text);
 }
 
 void CUltraTTS::GrabAndInsert()
@@ -933,7 +1100,7 @@ void CUltraTTS::Speak(const QString& String, bool bAdd)
 		QStringList StringList;
 		for (int Pos = 0;;)
 		{
-			int Sep = String.indexOf(QRegExp("[.!?\\r\\n]{1}"), Pos);
+			int Sep = String.indexOf(QRegularExpression("[.!?\\r\\n]{1}"), Pos);
 			if (Sep != -1)
 			{
 				Sep++;
@@ -1007,7 +1174,14 @@ void CUltraTTS::on_speak_next()
 	if (m_Sections.isEmpty())
 		return;
 
-	QString Speaker = m_pCfg->value(m_Sections[m_SectionIndex].Lang + "_Speaker", "").toString();
+	// Stopped while waiting out the delay between two sections.
+	if (m_SectionIndex < 0 || m_SectionIndex >= m_Sections.size())
+	{
+		OnStop();
+		return;
+	}
+
+	QString Speaker = SpeakerForLanguage(m_Sections[m_SectionIndex].Lang);
 	if (!Speaker.isEmpty())
 		SelectSpeaker(Speaker);
 
@@ -1051,6 +1225,11 @@ void CUltraTTS::on_actionConfiguration_triggered()
 	if (dlg.exec() == QDialog::Accepted) {
 		SetupHKs();
 
+#ifdef USE_PIPER
+		if (CTTSPiper* pPiper = dynamic_cast<CTTSPiper*>(m_pTTS))
+			pPiper->Configure(m_pCfg);
+#endif
+
 		if (m_pCfg->value("SysTray", true).toBool()) {
 			if (!m_pTrayIcon->isVisible())
 				m_pTrayIcon->show();
@@ -1062,11 +1241,90 @@ void CUltraTTS::on_actionConfiguration_triggered()
 	}
 }
 
+#ifdef USE_PIPER
+
+void CUltraTTS::on_voice_manager()
+{
+	QString Speaker = m_CurSpeaker;
+
+	CVoiceManagerDlg dlg(m_pCfg, this);
+	connect(&dlg, SIGNAL(TestVoice(QString, QString)), this, SLOT(on_test_voice(QString, QString)));
+	dlg.exec();
+
+	// A voice tried out in the dialog should not stay selected behind the
+	// back of the voice list.
+	Stop();
+	ReloadVoices();
+	if (!Speaker.isEmpty())
+		SelectSpeaker(Speaker);
+	if (m_CurSpeaker.isEmpty() || !m_pTTS->SelectVoice(m_CurSpeaker.toStdWString()))
+	{
+		m_CurSpeaker.clear();
+		QString Auto = SpeakerForLanguage(QLocale::languageToString(QLocale::system().language()));
+		if (!Auto.isEmpty())
+			SelectSpeaker(Auto);
+	}
+}
+
+void CUltraTTS::on_test_voice(const QString& Voice, const QString& Text)
+{
+	Stop();
+	ReloadVoices();
+	if (!SelectSpeaker(Voice))
+		return;
+	m_pTTS->Speak(Text.toStdWString());
+}
+
+void CUltraTTS::on_tts_error(const QString& Message)
+{
+	ui.statusBar->showMessage(Message, 15000);
+	if (!isVisible() && m_pTrayIcon->isVisible())
+		m_pTrayIcon->showMessage(windowTitle(), Message, QSystemTrayIcon::Warning);
+}
+
+// What "UltraTTS --<command>" asks the running instance to do; see RemoteControl.
+void CUltraTTS::on_remote_command(const QString& Command)
+{
+	if (Command == "read")
+		GrabAndRead(false);
+	else if (Command == "read-now")
+		GrabAndRead(true);
+	else if (Command == "add")
+		GrabAndInsert();
+	else if (Command == "pause")
+		on_actionPause_triggered();
+	else if (Command == "next")
+		PlayNext();
+	else if (Command == "prev")
+		PlayPrev();
+	else if (Command == "stop")
+		on_actionStop_triggered();
+	else if (Command == "clipboard")
+		on_actionRead_Clipboard_triggered();
+	else if (Command == "voices")
+		on_voice_manager();
+	else if (Command.startsWith("speak:"))
+	{
+		QString text = Command.mid(6);
+		if (!text.trimmed().isEmpty())
+			ReadCB(text, true);
+	}
+	else if (Command == "show")
+	{
+		show();
+		setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+		raise();
+		activateWindow();
+	}
+}
+
+#endif
+
 void CUltraTTS::Process()
 {
 	if (m_CbAction != eNone)
 	{
-		if (m_CbTimeOut >= QDateTime::currentDateTime().toTime_t())
+		if (m_CbTimeOut >= QDateTime::currentDateTime().toSecsSinceEpoch())
 		{
 			SendCtrlC();
 

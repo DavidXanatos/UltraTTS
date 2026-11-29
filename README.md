@@ -18,3 +18,15 @@ Hence UltraTTS the tool provides a set of features helpful for people using TTS 
 
 6.) After successfully grabbed a text from clipboard the original clipboard content is restored.
 
+
+## Linux
+
+UltraTTS also runs natively on Linux. There the speech comes from [Piper](https://github.com/OHF-Voice/piper1-gpl), a neural text to speech engine that runs offline, and the voices are downloaded from within the program. The build is one self-contained directory that needs nothing installed and runs on any distribution with glibc 2.28 or newer.
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH=$HOME/Qt/6.8.3/gcc_64
+cmake --build build -j
+Bin/linux-x86_64/UltraTTS
+```
+
+See [Linux/README.md](Linux/README.md) for the voices, the reading rate, how the hotkeys work under X11 and Wayland, and the portable build.

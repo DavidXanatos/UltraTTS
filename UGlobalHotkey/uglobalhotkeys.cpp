@@ -2,24 +2,85 @@
 #if defined(Q_OS_WIN)
 #include <windows.h>
 #elif defined(Q_OS_LINUX)
-#include <QWindow>
-#include <qpa/qplatformnativeinterface.h>
 #include <QApplication>
+#include <QGuiApplication>
+#include <cstdlib>
 #endif
 
 #include "hotkeymap.h"
 #include "uglobalhotkeys.h"
 
+#if defined(UGLOBALHOTKEY_X11)
+
+// The modifiers that are part of a hotkey. Everything else in an event's state
+// is a lock - Caps Lock, Num Lock, Scroll Lock - or a pointer button, none of
+// which should keep a hotkey from firing.
+static const uint16_t HOTKEY_MODS = XCB_MOD_MASK_SHIFT | XCB_MOD_MASK_CONTROL | XCB_MOD_MASK_1 | XCB_MOD_MASK_4;
+
+// A grab is for one exact modifier state, so each hotkey is grabbed once per
+// combination of the locks that may be on.
+static const uint16_t LOCK_MODS[] = {
+    0,
+    XCB_MOD_MASK_LOCK,
+    XCB_MOD_MASK_2,
+    XCB_MOD_MASK_LOCK | XCB_MOD_MASK_2,
+};
+
+// The keycode producing a keysym in the current keyboard mapping, preferring
+// the key that produces it unshifted. 0 if there is none.
+static xcb_keycode_t KeysymToKeycode(xcb_connection_t* connection, xcb_keysym_t keysym)
+{
+    const xcb_setup_t* setup = xcb_get_setup(connection);
+    xcb_get_keyboard_mapping_reply_t* reply = xcb_get_keyboard_mapping_reply(connection,
+        xcb_get_keyboard_mapping(connection, setup->min_keycode, setup->max_keycode - setup->min_keycode + 1), NULL);
+    if (!reply) {
+        return 0;
+    }
+
+    xcb_keycode_t result = 0;
+    int perKeycode = reply->keysyms_per_keycode;
+    if (perKeycode > 0) {
+        xcb_keysym_t* keysyms = xcb_get_keyboard_mapping_keysyms(reply);
+        int count = xcb_get_keyboard_mapping_keysyms_length(reply) / perKeycode;
+        for (int column = 0; column < perKeycode && !result; column++) {
+            for (int i = 0; i < count; i++) {
+                if (keysyms[i * perKeycode + column] == keysym) {
+                    result = setup->min_keycode + i;
+                    break;
+                }
+            }
+        }
+    }
+    free(reply);
+    return result;
+}
+
+#endif
+
 UGlobalHotkeys::UGlobalHotkeys(QWidget *parent)
     : QWidget(parent)
 {
-    #if defined(Q_OS_LINUX)
-    qApp->installNativeEventFilter(this);
-    QWindow wndw;
-    void* v = qApp->platformNativeInterface()->nativeResourceForWindow("connection", &wndw);
-    X11Connection = (xcb_connection_t*)v;
-    X11Wid = xcb_setup_roots_iterator(xcb_get_setup(X11Connection)).data->root;
-    X11KeySymbs = xcb_key_symbols_alloc(X11Connection);
+    #if defined(UGLOBALHOTKEY_X11)
+    X11Connection = NULL;
+    X11Wid = 0;
+    #if QT_VERSION >= QT_VERSION_CHECK(6, 2, 0) && QT_CONFIG(xcb)
+    if (auto *x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>()) {
+        X11Connection = x11->connection();
+    }
+    #endif
+    if (X11Connection) {
+        X11Wid = xcb_setup_roots_iterator(xcb_get_setup(X11Connection)).data->root;
+        qApp->installNativeEventFilter(this);
+    }
+    #endif
+}
+
+bool UGlobalHotkeys::isRegistered(size_t id) const
+{
+    #if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+    return Registered.contains(id);
+    #else
+    return HotkeyRefs.contains(id);
     #endif
 }
 
@@ -101,16 +162,12 @@ void UGlobalHotkeys::registerHotkey(const UKeySequence& keySeq, size_t id) {
 }
 
 void UGlobalHotkeys::unregisterHotkey(size_t id) {
-    #if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
-    Q_ASSERT(Registered.find(id) != Registered.end() && "Unregistered hotkey");
-    #endif
     #if defined(Q_OS_WIN)
+    Q_ASSERT(Registered.find(id) != Registered.end() && "Unregistered hotkey");
     UnregisterHotKey((HWND)winId(), id);
+    Registered.remove(id);
     #elif defined(Q_OS_LINUX)
     unregLinuxHotkey(id);
-    #endif
-    #if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
-    Registered.remove(id);
     #endif
     #if defined(Q_OS_MAC)
     if (HotkeyRefs.find(id) != HotkeyRefs.end()) {
@@ -136,8 +193,13 @@ UGlobalHotkeys::~UGlobalHotkeys() {
     for (QSet<size_t>::iterator i = Registered.begin(); i != Registered.end(); i++) {
         UnregisterHotKey((HWND)winId(), *i);
     }
-    #elif defined(Q_OS_LINUX)
-    xcb_key_symbols_free(X11KeySymbs);
+    #elif defined(UGLOBALHOTKEY_X11)
+    if (X11Connection) {
+        for (size_t id : Registered.keys()) {
+            unregLinuxHotkey(id);
+        }
+        qApp->removeNativeEventFilter(this);
+    }
     #endif
 }
 
@@ -167,17 +229,22 @@ bool UGlobalHotkeys::nativeEvent(const QByteArray &eventType,
 
 #elif defined(Q_OS_LINUX)
 
-bool UGlobalHotkeys::nativeEventFilter(const QByteArray &eventType, void *message, long *result) {
-    Q_UNUSED(eventType);
+bool UGlobalHotkeys::nativeEventFilter(const QByteArray &eventType, void *message, UNativeEventResult *result) {
     Q_UNUSED(result);
-    return linuxEvent(static_cast<xcb_generic_event_t*>(message));
+    if (eventType != "xcb_generic_event_t") {
+        return false;
+    }
+    return linuxEvent(message);
 }
 
-bool UGlobalHotkeys::linuxEvent(xcb_generic_event_t *message)
+#if defined(UGLOBALHOTKEY_X11)
+
+bool UGlobalHotkeys::linuxEvent(void *message)
 {
-    if ( (message->response_type & ~0x80) == XCB_KEY_PRESS ) {
-        xcb_key_press_event_t *ev = (xcb_key_press_event_t*)message;
-        auto ind = Registered.key( {ev->detail, (ev->state & ~XCB_MOD_MASK_2)} );
+    xcb_generic_event_t *event = static_cast<xcb_generic_event_t*>(message);
+    if ( (event->response_type & ~0x80) == XCB_KEY_PRESS ) {
+        xcb_key_press_event_t *ev = (xcb_key_press_event_t*)event;
+        auto ind = Registered.key( {ev->detail, (ev->state & HOTKEY_MODS)} );
 
         if (ind == 0) // this is not hotkeys
             return false;
@@ -190,25 +257,77 @@ bool UGlobalHotkeys::linuxEvent(xcb_generic_event_t *message)
 
 void UGlobalHotkeys::regLinuxHotkey(const UKeySequence &keySeq, size_t id)
 {
+    if (!X11Connection) {
+        return;
+    }
+
     UHotkeyData data;
-    UKeyData keyData = QtKeyToLinux(keySeq);
+    try {
+        UKeyData keyData = QtKeyToLinux(keySeq);
+        data.keyCode = KeysymToKeycode(X11Connection, keyData.key);
+        data.mods = keyData.mods;
+    } catch (UException &e) {
+        qWarning() << "Hotkey not registered:" << e.what();
+        return;
+    }
+    if (data.keyCode == 0) {
+        qWarning() << "Hotkey not registered: the key is not on this keyboard";
+        return;
+    }
 
-    xcb_keycode_t *keyC = xcb_key_symbols_get_keycode(X11KeySymbs, keyData.key);
-
-    data.keyCode = *keyC;
-    data.mods = keyData.mods;
-
-    xcb_grab_key(X11Connection, 1, X11Wid, data.mods, data.keyCode, XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
-    // NumLk
-    xcb_grab_key(X11Connection, 1, X11Wid, data.mods | XCB_MOD_MASK_2, data.keyCode,XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
+    // Checked requests, so that a key combination another program already
+    // holds is noticed here instead of surfacing as a stray X error later.
+    bool failed = false;
+    for (uint16_t lock : LOCK_MODS) {
+        xcb_void_cookie_t cookie = xcb_grab_key_checked(X11Connection, 1, X11Wid, data.mods | lock, data.keyCode,
+            XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC);
+        if (xcb_generic_error_t *error = xcb_request_check(X11Connection, cookie)) {
+            failed = true;
+            free(error);
+        }
+    }
+    if (failed) {
+        for (uint16_t lock : LOCK_MODS) {
+            xcb_ungrab_key(X11Connection, data.keyCode, X11Wid, data.mods | lock);
+        }
+        xcb_flush(X11Connection);
+        qWarning() << "Hotkey not registered: the key combination is in use by another program";
+        return;
+    }
 
     Registered.insert(id, data);
 }
 
 void UGlobalHotkeys::unregLinuxHotkey(size_t id)
 {
+    if (!X11Connection || !Registered.contains(id)) {
+        return;
+    }
     UHotkeyData data = Registered.take(id);
-    xcb_ungrab_key(X11Connection, data.keyCode, X11Wid, data.mods);
-    xcb_ungrab_key(X11Connection, data.keyCode, X11Wid, data.mods | XCB_MOD_MASK_2);
+    for (uint16_t lock : LOCK_MODS) {
+        xcb_ungrab_key(X11Connection, data.keyCode, X11Wid, data.mods | lock);
+    }
+    xcb_flush(X11Connection);
 }
+
+#else
+
+bool UGlobalHotkeys::linuxEvent(void *message)
+{
+    Q_UNUSED(message);
+    return false;
+}
+
+void UGlobalHotkeys::regLinuxHotkey(const UKeySequence &keySeq, size_t id)
+{
+    Q_UNUSED(keySeq);
+    Q_UNUSED(id);
+}
+
+void UGlobalHotkeys::unregLinuxHotkey(size_t id)
+{
+    Q_UNUSED(id);
+}
+
+#endif
 #endif

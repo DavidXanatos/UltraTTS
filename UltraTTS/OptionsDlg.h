@@ -17,5 +17,11 @@ private:
 
 protected:
 	QSettings*	m_pCfg;
+
+#ifdef USE_PIPER
+	class QCheckBox* m_pCtrlC;
+	class QCheckBox* m_pWords;
+	class QSpinBox*	m_pModelSpeed;
+#endif
 };
 

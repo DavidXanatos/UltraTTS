@@ -1,0 +1,40 @@
+#
+# Collects the license texts of everything compiled into or shipped with the
+# application into <output>/licenses, as their licenses ask for.
+#
+function(utts_license name)
+    foreach(_candidate IN LISTS ARGN)
+        if(EXISTS "${_candidate}")
+            configure_file("${_candidate}" "${OUT}/${name}.txt" COPYONLY)
+            return()
+        endif()
+    endforeach()
+    message(WARNING "no license file found for ${name}")
+endfunction()
+
+utts_license(UltraTTS "${SRC}/LICENSE")
+utts_license(piper "${PIPER}/COPYING")
+utts_license(espeak-ng "${ESPEAK}/COPYING")
+utts_license(open_jtalk "${OPENJTALK}/src/COPYING" "${OPENJTALK}/COPYING" "${OPENJTALK}/LICENSE")
+utts_license(sonic "${SONIC}/LICENSE" "${SONIC}/COPYING")
+utts_license(miniaudio "${MINIAUDIO}/LICENSE")
+utts_license(cld "${CLD}/COPYING" "${CLD}/LICENSE")
+utts_license(onnxruntime "${ORT}/LICENSE")
+utts_license(onnxruntime-ThirdPartyNotices "${ORT}/ThirdPartyNotices.txt")
+
+# Code vendored inside libpiper (nlohmann json, uni-algo, ...).
+file(GLOB _extra "${PIPER}/licenses/*")
+foreach(_f IN LISTS _extra)
+    get_filename_component(_n "${_f}" NAME)
+    if(IS_DIRECTORY "${_f}")
+        file(GLOB _inner "${_f}/*")
+        foreach(_i IN LISTS _inner)
+            if(NOT IS_DIRECTORY "${_i}")
+                configure_file("${_i}" "${OUT}/${_n}.txt" COPYONLY)
+                break()
+            endif()
+        endforeach()
+    else()
+        configure_file("${_f}" "${OUT}/${_n}.txt" COPYONLY)
+    endif()
+endforeach()

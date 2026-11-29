@@ -38,7 +38,7 @@ public:
 			QStyleOptionViewItem childOption = option;
 			int indent = 0;
 			if((index.flags() & Qt::ItemIsUserCheckable) == 0)
-				indent = option.fontMetrics.width(QString(4, QChar(' ')));
+				indent = option.fontMetrics.horizontalAdvance(QString(4, QChar(' ')));
 			childOption.rect.adjust(indent, 0, 0, 0);
 			childOption.textElideMode = Qt::ElideNone;
 			QItemDelegate::paint(painter, childOption, index);
@@ -156,6 +156,13 @@ private slots:
 
 	void on_sys_tray(QSystemTrayIcon::ActivationReason Reason);
 
+#ifdef USE_PIPER
+	void on_voice_manager();
+	void on_test_voice(const QString& Voice, const QString& Text);
+	void on_remote_command(const QString& Command);
+	void on_tts_error(const QString& Message);
+#endif
+
 private:
 	QTextEdit* edit() { return m_pTab->pEdit; }
 
@@ -215,6 +222,8 @@ protected:
 	void Speak(const QString& Text, bool bAdd);
 	bool SpeakNext();
 	bool SelectSpeaker(const QString& Speaker);
+	QString SpeakerForLanguage(const QString& Lang);
+	void UpdateControls();
 	void Stop();
 	void PlayNext();
 	void PlayPrev();
@@ -259,4 +268,12 @@ protected:
 	QString m_old_text;
 
 	void GrabCB(ECbAction CbAction);
+	void ProcessGrabbed(QString& text, ECbAction CbAction);
+
+	// The voice the rate and pitch sliders currently belong to.
+	QString m_CurSpeaker;
+
+#ifdef USE_PIPER
+	QStringList m_FailedHotkeys;
+#endif
 };
