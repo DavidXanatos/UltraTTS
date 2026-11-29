@@ -11,6 +11,8 @@
 #   sonic            Apache-2.0   speech time-stretching for high reading rates
 #   miniaudio        MIT-0        audio output; loads PulseAudio/ALSA at run time
 #   cld              BSD-3        language detection
+#   tesseract        Apache-2.0   OCR, for reading text off the screen
+#   leptonica        BSD-2        the image library Tesseract is built on
 #   onnxruntime      MIT          the exception: Microsoft's prebuilt shared
 #                                 library, shipped as lib/libonnxruntime.so.1
 #
@@ -255,3 +257,85 @@ target_compile_options(utts_cld PRIVATE -w -fpermissive)
 # ---- run-time data ---------------------------------------------------------------
 
 set(UTTS_ESPEAK_DATA "${UTTS_ESPEAK_PREFIX}/share/espeak-ng-data")
+
+# ---- Leptonica + Tesseract (screen OCR) ----------------------------------------
+#
+# Reads text off the screen, see Ocr.md. Both are compiled from their source
+# files directly, with the configuration headers in 3rdparty/vs that the Visual
+# Studio build uses as well - the same library on both platforms, and nothing
+# of their own build systems' options, install rules and library searches.
+#
+# Leptonica is built without any image file format, and so needs no zlib,
+# libpng, libjpeg or libtiff: Tesseract is handed its images as raw pixels.
+#
+# Tesseract picks its SIMD code at run time. Each variant is one file compiled
+# for its instruction set and nothing else is, so the program still runs on a
+# processor having none of them.
+#
+foreach(_dir leptonica/src tesseract/src tesseract/include vs/leptonica vs/tesseract tessdata)
+    if(NOT EXISTS "${UTTS_3RDPARTY}/${_dir}")
+        message(FATAL_ERROR "3rdparty/${_dir} is missing - the source tree is incomplete")
+    endif()
+endforeach()
+
+set(_lept "${UTTS_3RDPARTY}/leptonica")
+set(_tess "${UTTS_3RDPARTY}/tesseract")
+
+file(GLOB _lept_sources CONFIGURE_DEPENDS "${_lept}/src/*.c")
+
+add_library(utts_leptonica STATIC ${_lept_sources})
+target_compile_definitions(utts_leptonica PRIVATE HAVE_CONFIG_H _GNU_SOURCE)
+target_include_directories(utts_leptonica PRIVATE "${UTTS_3RDPARTY}/vs/leptonica")
+target_include_directories(utts_leptonica SYSTEM PUBLIC "${_lept}/src" "${UTTS_3RDPARTY}/vs/leptonica")
+target_compile_options(utts_leptonica PRIVATE -w)
+target_link_libraries(utts_leptonica PUBLIC m)
+
+# Every source of the library: not the command line program, not the debug
+# viewer's painting program, and of the SIMD files only those for this target.
+file(GLOB_RECURSE _tess_sources CONFIGURE_DEPENDS "${_tess}/src/*.cpp")
+list(FILTER _tess_sources EXCLUDE REGEX "/src/(tesseract|svpaint)\\.cpp$")
+list(FILTER _tess_sources EXCLUDE REGEX "/src/training/")
+list(FILTER _tess_sources EXCLUDE REGEX "/src/arch/[a-z]+(avx|avx2|avx512|fma|sse|neon|rvv)\\.cpp$")
+
+set(_tess_arch "${_tess}/src/arch")
+set(_tess_simd_defs "")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    set(_tess_simd
+        dotproductsse.cpp       -msse4.1
+        intsimdmatrixsse.cpp    -msse4.1
+        dotproductavx.cpp       -mavx
+        dotproductfma.cpp       -mfma
+        functionsavx2.cpp       -mavx2
+        intsimdmatrixavx2.cpp   -mavx2
+        dotproductavx512.cpp    -mavx512f)
+    set(_tess_simd_defs HAVE_SSE4_1 HAVE_AVX HAVE_AVX2 HAVE_FMA HAVE_AVX512F)
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    # NEON is part of every 64-bit ARM processor; no flag needed.
+    set(_tess_simd
+        dotproductneon.cpp      ""
+        functionsneon.cpp       ""
+        intsimdmatrixneon.cpp   "")
+    set(_tess_simd_defs HAVE_NEON)
+else()
+    set(_tess_simd "")
+endif()
+
+while(_tess_simd)
+    list(POP_FRONT _tess_simd _file _flag)
+    list(APPEND _tess_sources "${_tess_arch}/${_file}")
+    if(_flag)
+        set_source_files_properties("${_tess_arch}/${_file}" PROPERTIES COMPILE_OPTIONS "${_flag}")
+    endif()
+endwhile()
+
+add_library(utts_tesseract STATIC ${_tess_sources})
+target_compile_definitions(utts_tesseract PRIVATE HAVE_CONFIG_H CMAKE_BUILD ${_tess_simd_defs})
+target_include_directories(utts_tesseract PRIVATE
+    "${_tess}/src/api" "${_tess}/src/arch" "${_tess}/src/ccmain" "${_tess}/src/ccstruct"
+    "${_tess}/src/ccutil" "${_tess}/src/classify" "${_tess}/src/cutil" "${_tess}/src/dict"
+    "${_tess}/src/lstm" "${_tess}/src/textord" "${_tess}/src/viewer" "${_tess}/src/wordrec")
+target_include_directories(utts_tesseract SYSTEM PUBLIC "${UTTS_3RDPARTY}/vs/tesseract" "${_tess}/include")
+target_compile_options(utts_tesseract PRIVATE -w)
+target_link_libraries(utts_tesseract PUBLIC utts_leptonica Threads::Threads)
+
+set(UTTS_TESSDATA "${UTTS_3RDPARTY}/tessdata")

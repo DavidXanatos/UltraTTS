@@ -57,6 +57,10 @@ after changing anything under `espeak-ng/`.
 compiled from here directly. espeak-ng and open_jtalk are built with their own
 CMake files, from a copy made in the build tree - open_jtalk's build writes a
 generated header into its source directory, which should not end up here.
+Leptonica and Tesseract are compiled from their source files directly as well,
+every `.c` and `.cpp` as described for Windows below, with the configuration
+headers in `vs/leptonica` and `vs/tesseract`; new or removed upstream files
+are picked up without anything to edit.
 
 **Windows x64** - the projects in `vs/`, part of `UltraTTS.sln` and built only
 in the x64 configurations:
@@ -80,7 +84,7 @@ Tesseract is built with all its SIMD variants (SSE4.1, AVX, AVX2, FMA,
 AVX-512) - the files in `tesseract/src/arch`, each compiled with the
 instruction set it is for - and picks one at run time. `vs/copy-runtime.cmd`
 is the post-build step of UltraTTS that puts `onnxruntime.dll`,
-`espeak-ng-data`, `tessdata` and the licenses next to the executable.
+`espeak-ng-data`, the OCR languages (as `ocr`) and the licenses next to the executable.
 
 The 32-bit Windows build (SAPI) uses nothing from this directory; its screen
 OCR is the one built into Windows. The `cld`
@@ -107,4 +111,4 @@ note the commit in the table. Then:
   it lists every `.cpp` under `src/` but `tesseract.cpp`, `svpaint.cpp` and
   the NEON and RVV files.
 - `leptonica/`: `vs/leptonica.vcxproj` lists every `.c` in `src/`.
-- `tessdata/`: any `.traineddata` put here ships with the program.
+- `tessdata/`: any `.traineddata` put here ships with the program, in its `ocr` directory.

@@ -1122,6 +1122,14 @@ void CUltraTTS::GrabOcr()
 	if (m_pScreenGrab)
 		return; // already picking
 
+	// A modal dialog keeps every other window of ours from getting input -
+	// the selection too, which would then sit on the screen with no way out.
+	if (QApplication::activeModalWidget())
+	{
+		ShowNotice(tr("Close the open dialog before reading from the screen"));
+		return;
+	}
+
 	if (COcr::Engine(m_pCfg) == COcr::eNone)
 	{
 #ifdef _WIN32

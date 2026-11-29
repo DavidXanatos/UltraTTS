@@ -8,6 +8,7 @@ class QListWidget;
 class QListWidgetItem;
 class QNetworkAccessManager;
 class QNetworkReply;
+class QProcess;
 class QProgressBar;
 class QPushButton;
 class QSettings;
@@ -16,7 +17,7 @@ class QFile;
 //
 // The languages Tesseract recognizes: which to use, and getting those that
 // are not there yet. A language is one file, <code>.traineddata, in the
-// tessdata directory; English and German come with the program, the others
+// ocr directory; English and German come with the program, the others
 // are downloaded from Tesseract's "tessdata_fast" repository, a few megabytes
 // each.
 //
@@ -41,6 +42,7 @@ private slots:
 	void OnReadyRead();
 	void OnProgress(qint64 Done, qint64 Total);
 	void OnFinished();
+	void OnCurlFinished(int ExitCode);
 
 protected:
 	void reject() override;
@@ -50,6 +52,7 @@ private:
 	void StartNext();
 	void SetBusy(bool bBusy);
 	void Save();
+	void Finish(QString Error);
 
 	QSettings*	m_pCfg;
 	QString		m_DataDir;
@@ -63,6 +66,7 @@ private:
 	QNetworkAccessManager* m_pNet;
 	QNetworkReply*	m_pReply;
 	QFile*			m_pFile;
+	QProcess*		m_pCurl; // stands in where Qt has no TLS, see StartNext
 	QStringList		m_Queue;
 	QString			m_Current;
 	QStringList		m_Failed;

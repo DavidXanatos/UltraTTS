@@ -4,6 +4,7 @@
 #include <QList>
 #include <QObject>
 #include <QPixmap>
+#include <QVariantMap>
 #include <QWidget>
 
 class QScreen;
@@ -17,8 +18,11 @@ class QScreen;
 // what was on the screen before anything of this appeared.
 //
 // This takes the picture with QScreen::grabWindow, which works on Windows and
-// under X11. Under Wayland an application may not look at the screen; there
-// the picture has to come from the desktop's screenshot portal instead.
+// under X11. Under Wayland an application may not look at the screen. There
+// the desktop is asked for the picture, through its screenshot portal
+// (org.freedesktop.portal.Screenshot, builds with UTTS_PORTAL): the desktop
+// does the selecting with a dialog of its own, and what comes back is the
+// selected piece already.
 //
 class CScreenGrab : public QObject
 {
@@ -39,9 +43,13 @@ signals:
 private slots:
 	void OnSelected(const QImage& Image, qreal Scale);
 	void OnCanceled();
+	void OnPortalResponse(uint Response, const QVariantMap& Results);
 
 private:
 	void Close();
+	bool StartPortal();
+
+	QString m_PortalRequest; // the request being waited for, if any
 
 	QList<class CGrabOverlay*> m_Overlays;
 };

@@ -21,6 +21,9 @@ utts_license(miniaudio "${MINIAUDIO}/LICENSE")
 utts_license(cld "${CLD}/COPYING" "${CLD}/LICENSE")
 utts_license(onnxruntime "${ORT}/LICENSE")
 utts_license(onnxruntime-ThirdPartyNotices "${ORT}/ThirdPartyNotices.txt")
+utts_license(tesseract "${THIRDPARTY}/tesseract/LICENSE")
+utts_license(leptonica "${THIRDPARTY}/leptonica/leptonica-license.txt")
+utts_license(tessdata "${THIRDPARTY}/tessdata/LICENSE")
 
 # Code vendored inside libpiper (nlohmann json, uni-algo, ...).
 file(GLOB _extra "${PIPER}/licenses/*")

@@ -17,7 +17,7 @@ xcopy /d /y /q "%TP%\onnxruntime\lib\win-x64\onnxruntime.dll" "%OUT%\" >nul || e
 xcopy /d /e /i /y /q "%TP%\espeak-ng-data" "%OUT%\espeak-ng-data" >nul || exit /b 1
 rem Tesseract's language data for the screen OCR: English and German to start
 rem with. /d: a language downloaded since is never overwritten by an older one.
-xcopy /d /i /y /q "%TP%\tessdata\*.traineddata" "%OUT%\tessdata" >nul || exit /b 1
+xcopy /d /i /y /q "%TP%\tessdata\*.traineddata" "%OUT%\ocr" >nul || exit /b 1
 
 if not exist "%OUT%\voices" mkdir "%OUT%\voices"
 if not exist "%OUT%\licenses" mkdir "%OUT%\licenses"

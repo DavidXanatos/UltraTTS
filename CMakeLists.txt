@@ -87,6 +87,9 @@ add_executable(UltraTTS
     UltraTTS/Ocr/Ocr.cpp
     UltraTTS/Ocr/Ocr.h
     UltraTTS/Ocr/OcrEngines.h
+    UltraTTS/Ocr/OcrTess.cpp
+    UltraTTS/Ocr/OcrLangDlg.cpp
+    UltraTTS/Ocr/OcrLangDlg.h
     UltraTTS/Ocr/ScreenGrab.cpp
     UltraTTS/Ocr/ScreenGrab.h
     UltraTTS/Sapi/TTS.cpp
@@ -123,16 +126,31 @@ target_precompile_headers(UltraTTS PRIVATE UltraTTS/stdafx.h)
 set_source_files_properties(
     UltraTTS/Piper/PiperSynth.cpp
     UltraTTS/Piper/AudioPlayer.cpp
+    UltraTTS/Ocr/OcrTess.cpp
     PROPERTIES SKIP_PRECOMPILE_HEADERS ON SKIP_AUTOMOC ON)
 
 target_include_directories(UltraTTS PRIVATE UltraTTS UGlobalHotkey)
 target_compile_definitions(UltraTTS PRIVATE
     USE_PIPER
+    USE_TESSERACT
     UGLOBALHOTKEY_NOEXPORT)
 
 target_link_libraries(UltraTTS PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network
-    utts_piper utts_audio utts_cld)
+    utts_piper utts_audio utts_cld utts_tesseract)
+
+#
+# Under Wayland an application may not look at the screen; the picture for the
+# screen OCR is asked from the desktop's screenshot portal instead, over D-Bus.
+# Qt's own platform plugins use QtDBus, so it is in the bundle either way.
+#
+find_package(Qt6 6.5 QUIET COMPONENTS DBus)
+if(Qt6DBus_FOUND)
+    target_link_libraries(UltraTTS PRIVATE Qt6::DBus)
+    target_compile_definitions(UltraTTS PRIVATE UTTS_PORTAL)
+else()
+    message(STATUS "Qt DBus not available - no screen OCR under Wayland")
+endif()
 
 if(Qt6PrintSupport_FOUND)
     target_link_libraries(UltraTTS PRIVATE Qt6::PrintSupport)
@@ -164,6 +182,11 @@ add_custom_command(TARGET UltraTTS POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${UTTS_OUTPUT_DIR}/lib" "${UTTS_OUTPUT_DIR}/voices" "${UTTS_OUTPUT_DIR}/licenses"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${UTTS_ORT_LIB}" "${UTTS_OUTPUT_DIR}/lib/libonnxruntime.so.1"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${UTTS_ESPEAK_DATA}" "${UTTS_OUTPUT_DIR}/espeak-ng-data"
+    # Tesseract's language data for the screen OCR: English and German to start
+    # with, the others are downloaded from the options dialog.
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${UTTS_OUTPUT_DIR}/ocr"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${UTTS_TESSDATA}/eng.traineddata" "${UTTS_TESSDATA}/deu.traineddata" "${UTTS_OUTPUT_DIR}/ocr"
     COMMAND ${CMAKE_COMMAND}
         -DOUT=${UTTS_OUTPUT_DIR}/licenses
         -DSRC=${CMAKE_SOURCE_DIR}
@@ -174,6 +197,7 @@ add_custom_command(TARGET UltraTTS POST_BUILD
         -DCLD=${cld_src_SOURCE_DIR}
         -DORT=${UTTS_ORT_DIR}
         -DESPEAK=${CMAKE_BINARY_DIR}/_deps/espeak-ng/src/espeak_ng_external
+        -DTHIRDPARTY=${UTTS_3RDPARTY}
         -P "${CMAKE_SOURCE_DIR}/cmake/CopyLicenses.cmake"
     VERBATIM)
 

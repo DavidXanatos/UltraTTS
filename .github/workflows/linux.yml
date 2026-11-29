@@ -99,7 +99,7 @@ jobs:
             echo "::error::a libstdc++ was bundled; the portable build must not ship one"
             exit 1
           fi
-          for f in espeak-ng-data/phontab plugins/platforms/libqxcb.so plugins/tls/libqopensslbackend.so qt.conf licenses/UltraTTS.txt; do
+          for f in espeak-ng-data/phontab ocr/eng.traineddata ocr/deu.traineddata plugins/platforms/libqxcb.so plugins/tls/libqopensslbackend.so qt.conf licenses/UltraTTS.txt; do
             if [ ! -e "$f" ]; then
               echo "::error::$f is missing from the bundle"
               exit 1

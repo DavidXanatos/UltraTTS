@@ -23,7 +23,7 @@ class QSettings;
 //   Ocr/Engine           "windows" or "tesseract"; where both exist
 //   Ocr/WinLanguage      language tag for the Windows engine, empty: automatic
 //   Ocr/TessLanguages    Tesseract languages, "eng+deu"; empty: all installed
-//   Ocr/TessDataDir      where the *.traineddata are; default tessdata/ next
+//   Ocr/TessDataDir      where the *.traineddata are; default ocr/ next
 //                        to the program
 //   Ocr/ToClipboard      also put the recognized text on the clipboard
 //

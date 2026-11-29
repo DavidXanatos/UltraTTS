@@ -166,7 +166,7 @@
     </Manifest>
     <PostBuildEvent>
       <Command>call "$(SolutionDir)3rdparty\vs\copy-runtime.cmd" "$(OutDir)."</Command>
-      <Message>Copying onnxruntime, espeak-ng-data, tessdata and licenses</Message>
+      <Message>Copying onnxruntime, espeak-ng-data, OCR languages and licenses</Message>
     </PostBuildEvent>
     <QtMoc>
       <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>
@@ -246,7 +246,7 @@
     </Manifest>
     <PostBuildEvent>
       <Command>call "$(SolutionDir)3rdparty\vs\copy-runtime.cmd" "$(OutDir)."</Command>
-      <Message>Copying onnxruntime, espeak-ng-data, tessdata and licenses</Message>
+      <Message>Copying onnxruntime, espeak-ng-data, OCR languages and licenses</Message>
     </PostBuildEvent>
     <QtMoc>
       <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>

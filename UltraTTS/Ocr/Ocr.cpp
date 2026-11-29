@@ -66,7 +66,7 @@ QString COcr::TessDataDir(QSettings* pCfg)
 	QString AppDir = QCoreApplication::applicationDirPath();
 	QString Dir = pCfg->value("Ocr/TessDataDir").toString();
 	if (Dir.isEmpty())
-		return AppDir + "/tessdata";
+		return AppDir + "/ocr";
 	// As with the voices: relative means relative to the program.
 	return QDir::cleanPath(QDir(AppDir).absoluteFilePath(Dir));
 }

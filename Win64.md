@@ -29,7 +29,7 @@ and for the screen OCR `leptonica` and `tesseract`, in the *3rdparty* solution
 folder).
 
 The result is `x64\Release\UltraTTS.exe`, with `onnxruntime.dll`,
-`espeak-ng-data\`, `tessdata\`, `licenses\` and an empty `voices\` copied next to it. It
+`espeak-ng-data\`, `ocr\`, `licenses\` and an empty `voices\` copied next to it. It
 runs from Visual Studio as it is. To get a folder that runs anywhere, with Qt
 and the VC runtime included, run `grab_release_x64.cmd`; it fills
 `full_release_x64\`.

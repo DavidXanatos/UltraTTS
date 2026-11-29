@@ -5,6 +5,9 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QProcess>
+#include <QSslSocket>
+#include <QStandardPaths>
 
 namespace {
 
@@ -59,6 +62,8 @@ COcrLangDlg::COcrLangDlg(QSettings* pCfg, QWidget* parent)
 	m_DataDir = COcr::TessDataDir(pCfg);
 	m_pReply = nullptr;
 	m_pFile = nullptr;
+	m_pCurl = new QProcess(this);
+	connect(m_pCurl, SIGNAL(finished(int, QProcess::ExitStatus)), this, SLOT(OnCurlFinished(int)));
 
 	m_pNet = new QNetworkAccessManager(this);
 
@@ -216,9 +221,38 @@ void COcrLangDlg::StartNext()
 	m_pStatus->setText(tr("Downloading %1...").arg(m_Current));
 	m_pProgress->setRange(0, 0);
 
+	QString Repository = m_pCfg->value("Ocr/TessRepository", DefaultRepository()).toString();
+	if (!Repository.endsWith('/'))
+		Repository += '/';
+	QUrl Url(Repository + m_Current + ".traineddata");
+
 	// To a temporary name: a download that broke off must not look like a
 	// language that is installed.
-	m_pFile = new QFile(m_DataDir + "/" + m_Current + ".traineddata.part", this);
+	QString Part = m_DataDir + "/" + m_Current + ".traineddata.part";
+
+	//
+	// Qt needs the system's OpenSSL for https, and finds it only if it is a
+	// version Qt was built for - which on an older Linux it may not be. curl
+	// is there on practically every system and stands in, as it does for the
+	// voice downloads.
+	//
+	if (Url.scheme() == "https" && !QSslSocket::supportsSsl())
+	{
+		QString Curl = QStandardPaths::findExecutable("curl");
+		if (Curl.isEmpty())
+		{
+			m_pStatus->setText(tr("No way to make a secure connection: the system has no OpenSSL library usable by Qt, and curl is not installed"));
+			m_Queue.clear();
+			SetBusy(false);
+			return;
+		}
+		QFile::remove(Part);
+		m_pCurl->start(Curl, QStringList() << "--location" << "--fail" << "--silent" << "--show-error"
+			<< "--connect-timeout" << "30" << "--user-agent" << "UltraTTS" << "--output" << Part << Url.toString(QUrl::FullyEncoded));
+		return;
+	}
+
+	m_pFile = new QFile(Part, this);
 	if (!m_pFile->open(QIODevice::WriteOnly | QIODevice::Truncate))
 	{
 		m_pStatus->setText(tr("Cannot write to %1").arg(QDir::toNativeSeparators(m_DataDir)));
@@ -229,11 +263,7 @@ void COcrLangDlg::StartNext()
 		return;
 	}
 
-	QString Repository = m_pCfg->value("Ocr/TessRepository", DefaultRepository()).toString();
-	if (!Repository.endsWith('/'))
-		Repository += '/';
-
-	QNetworkRequest Request(QUrl(Repository + m_Current + ".traineddata"));
+	QNetworkRequest Request(Url);
 	Request.setHeader(QNetworkRequest::UserAgentHeader, "UltraTTS");
 	Request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
 	m_pReply = m_pNet->get(Request);
@@ -263,17 +293,43 @@ void COcrLangDlg::OnFinished()
 		return;
 
 	m_pFile->write(m_pReply->readAll());
-	qint64 Size = m_pFile->size();
 	m_pFile->close();
 
 	QString Error;
 	if (m_pReply->error() != QNetworkReply::NoError)
 		Error = m_pReply->errorString();
-	else if (Size < 10000) // an error page, not language data
-		Error = tr("not found");
 
-	QString Part = m_pFile->fileName();
+	m_pReply->deleteLater();
+	m_pReply = nullptr;
+	delete m_pFile;
+	m_pFile = nullptr;
+
+	Finish(Error);
+}
+
+void COcrLangDlg::OnCurlFinished(int ExitCode)
+{
+	if (m_Current.isEmpty())
+		return; // canceled
+
+	QString Error;
+	if (m_pCurl->exitStatus() != QProcess::NormalExit || ExitCode != 0)
+	{
+		Error = QString::fromLocal8Bit(m_pCurl->readAllStandardError()).trimmed();
+		if (Error.isEmpty())
+			Error = tr("curl failed (%1)").arg(ExitCode);
+	}
+	Finish(Error);
+}
+
+// The download of m_Current has ended, one way or the other.
+void COcrLangDlg::Finish(QString Error)
+{
 	QString Final = m_DataDir + "/" + m_Current + ".traineddata";
+	QString Part = Final + ".part";
+
+	if (Error.isEmpty() && QFileInfo(Part).size() < 10000) // an error page, not language data
+		Error = tr("not found");
 	if (Error.isEmpty())
 	{
 		QFile::remove(Final);
@@ -285,17 +341,27 @@ void COcrLangDlg::OnFinished()
 		QFile::remove(Part);
 		m_Failed.append(QString("%1 (%2)").arg(m_Current).arg(Error));
 	}
-
-	m_pReply->deleteLater();
-	m_pReply = nullptr;
-	delete m_pFile;
-	m_pFile = nullptr;
+	m_Current.clear();
 
 	StartNext();
 }
 
 void COcrLangDlg::reject()
 {
+	if (m_pCurl->state() != QProcess::NotRunning)
+	{
+		// Cancel while curl is downloading.
+		m_Queue.clear();
+		QString Part = m_DataDir + "/" + m_Current + ".traineddata.part";
+		m_Current.clear();
+		m_pCurl->kill();
+		m_pCurl->waitForFinished(3000);
+		QFile::remove(Part);
+		SetBusy(false);
+		m_pStatus->setText(tr("Download canceled"));
+		Populate();
+		return;
+	}
 	if (m_pReply)
 	{
 		// Cancel while downloading: stop that, keep what is complete.

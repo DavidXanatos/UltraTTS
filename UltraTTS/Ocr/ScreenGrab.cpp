@@ -1,6 +1,30 @@
 #include "stdafx.h"
 #include "ScreenGrab.h"
 
+#ifdef UTTS_PORTAL
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+
+namespace {
+
+const char* PortalService = "org.freedesktop.portal.Desktop";
+const char* PortalPath = "/org/freedesktop/portal/desktop";
+const char* PortalRequest = "org.freedesktop.portal.Request";
+
+// A Wayland session, whatever this program itself runs on: it comes with the
+// xcb platform plugin only, so there it is an X11 client of XWayland - and
+// what XWayland shows as the screen is black where Wayland windows are.
+bool IsWayland()
+{
+	return QGuiApplication::platformName().startsWith("wayland")
+		|| qEnvironmentVariable("XDG_SESSION_TYPE").compare("wayland", Qt::CaseInsensitive) == 0
+		|| !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY");
+}
+
+}
+#endif
+
 CScreenGrab::CScreenGrab(QObject* parent)
 	: QObject(parent)
 {
@@ -14,6 +38,11 @@ CScreenGrab::~CScreenGrab()
 bool CScreenGrab::Start()
 {
 	Close();
+
+#ifdef UTTS_PORTAL
+	if (IsWayland())
+		return StartPortal();
+#endif
 
 	// All pictures first, all windows after: no window of ours in a picture.
 	QList<QPair<QScreen*, QPixmap> > Shots;
@@ -54,8 +83,103 @@ bool CScreenGrab::Start()
 	return true;
 }
 
+//
+// The portal answers in two steps: the call returns the path of a request
+// object at once, and that object signals Response when the user is done -
+// with the picture as a file, or without one if they canceled.
+//
+// The path can be told beforehand from our connection's name and a token we
+// choose, and has to be: subscribing only after the call returned could miss
+// the signal.
+//
+bool CScreenGrab::StartPortal()
+{
+#ifdef UTTS_PORTAL
+	QDBusConnection Bus = QDBusConnection::sessionBus();
+	if (!Bus.isConnected())
+		return false;
+
+	static int Counter = 0;
+	QString Token = QString("ultratts_%1_%2").arg(QCoreApplication::applicationPid()).arg(++Counter);
+	QString Sender = Bus.baseService().mid(1).replace('.', '_');
+	m_PortalRequest = QString("%1/request/%2/%3").arg(PortalPath).arg(Sender).arg(Token);
+
+	if (!Bus.connect(PortalService, m_PortalRequest, PortalRequest, "Response",
+		this, SLOT(OnPortalResponse(uint, const QVariantMap&))))
+	{
+		m_PortalRequest.clear();
+		return false;
+	}
+
+	QVariantMap Options;
+	Options["handle_token"] = Token;
+	Options["interactive"] = true; // the desktop lets the user pick the area
+	Options["modal"] = false;
+
+	QDBusMessage Call = QDBusMessage::createMethodCall(PortalService, PortalPath, "org.freedesktop.portal.Screenshot", "Screenshot");
+	Call << QString() << Options;
+	QDBusMessage Reply = Bus.call(Call, QDBus::Block, 5000);
+	if (Reply.type() != QDBusMessage::ReplyMessage)
+	{
+		Close();
+		return false;
+	}
+
+	// An old portal makes up the path itself; listen where it says.
+	QString Path = Reply.arguments().value(0).value<QDBusObjectPath>().path();
+	if (!Path.isEmpty() && Path != m_PortalRequest)
+	{
+		Bus.disconnect(PortalService, m_PortalRequest, PortalRequest, "Response",
+			this, SLOT(OnPortalResponse(uint, const QVariantMap&)));
+		m_PortalRequest = Path;
+		Bus.connect(PortalService, m_PortalRequest, PortalRequest, "Response",
+			this, SLOT(OnPortalResponse(uint, const QVariantMap&)));
+	}
+	return true;
+#else
+	return false;
+#endif
+}
+
+void CScreenGrab::OnPortalResponse(uint Response, const QVariantMap& Results)
+{
+	if (m_PortalRequest.isEmpty())
+		return;
+	Close();
+
+	// 0 is success, 1 the user canceling, 2 anything else.
+	QString File = Response == 0 ? QUrl(Results.value("uri").toString()).toLocalFile() : QString();
+	QImage Image;
+	if (!File.isEmpty())
+	{
+		Image.load(File);
+		// The desktop made this file for us, usually among the user's
+		// pictures; once read it is of no use to anybody.
+		QFile::remove(File);
+	}
+	if (Image.isNull())
+	{
+		emit Canceled();
+		return;
+	}
+
+	// The picture is in the screen's own pixels; how many of them make a
+	// logical one the portal does not say.
+	QScreen* pScreen = QGuiApplication::primaryScreen();
+	Image.setDevicePixelRatio(1.0);
+	emit Grabbed(Image, pScreen ? pScreen->devicePixelRatio() : 1.0);
+}
+
 void CScreenGrab::Close()
 {
+#ifdef UTTS_PORTAL
+	if (!m_PortalRequest.isEmpty())
+	{
+		QDBusConnection::sessionBus().disconnect(PortalService, m_PortalRequest, PortalRequest, "Response",
+			this, SLOT(OnPortalResponse(uint, const QVariantMap&)));
+		m_PortalRequest.clear();
+	}
+#endif
 	foreach(CGrabOverlay* pOverlay, m_Overlays)
 	{
 		pOverlay->hide();

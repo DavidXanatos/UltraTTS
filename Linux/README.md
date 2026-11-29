@@ -3,7 +3,8 @@
 On Windows UltraTTS speaks through SAPI 4 and 5. On Linux it speaks through
 [Piper](https://github.com/OHF-Voice/piper1-gpl), a neural text to speech
 engine that runs offline on the CPU. Everything else is the same program: the
-language detection, the reading queue, the tabs, the global hotkeys.
+language detection, the reading queue, the tabs, the global hotkeys, reading
+text off the screen.
 
 The build produces one self-contained directory, `Bin/linux-x86_64`, that can be
 copied or unpacked anywhere and needs nothing installed:
@@ -15,6 +16,7 @@ lib/                Qt, onnxruntime and a few small X11 libraries
 plugins/            Qt plugins
 espeak-ng-data/     pronunciation data for Piper
 voices/             the voices you download
+ocr/                languages for reading from the screen (OCR)
 licenses/           licenses of the bundled software
 ```
 
@@ -90,6 +92,7 @@ on, all configurable. Two things work differently underneath:
   UltraTTS --prev        back to the previous section
   UltraTTS --stop        stop reading
   UltraTTS --clipboard   read the clipboard
+  UltraTTS --ocr         pick a piece of the screen and read the text in it
   UltraTTS --speak TEXT  read the given text
   UltraTTS --voices      open the voice manager
   UltraTTS --show        bring up the window
@@ -98,6 +101,17 @@ on, all configurable. Two things work differently underneath:
   UltraTTS runs through XWayland in a Wayland session, so there the selection
   is only seen for text selected in other XWayland programs; `--clipboard`
   after a normal copy works everywhere.
+
+## Reading from the screen
+
+For text that cannot be selected - a picture, a video, a scanned PDF:
+**Win+F1** (or *Speech > Read from Screen (OCR)*, or `UltraTTS --ocr`), drag a
+rectangle around the text, and it is recognized and read. The recognition is
+Tesseract, built in; English and German are included, other languages are
+downloaded in *Options > Configuration > Screen OCR > Languages*. Under
+Wayland the desktop's own screenshot dialog does the selecting, and the key
+has to be bound to `UltraTTS --ocr` in the desktop's settings. All of it is in
+[Ocr.md](../Ocr.md).
 
 ## Highlighting
 
@@ -132,7 +146,8 @@ Bin/linux-x86_64/UltraTTS
 
 Nothing is downloaded: the third-party code is in the repository, under
 `3rdparty/` (see the README there) - libpiper, espeak-ng, open_jtalk, sonic,
-miniaudio, the cld language detector, and Microsoft's prebuilt onnxruntime.
+miniaudio, the cld language detector, Tesseract and Leptonica for the screen
+OCR, and Microsoft's prebuilt onnxruntime.
 All but onnxruntime are compiled into the executable; onnxruntime ships as
 `lib/libonnxruntime.so.1`. There is no link-time dependency on a sound
 system - PulseAudio (which includes PipeWire) or ALSA is loaded at run time.
@@ -188,6 +203,7 @@ that; where there is none it can use (the 2.28-era distributions have OpenSSL
 | `UltraTTS/Piper/AudioPlayer.*` | playback through miniaudio, with sonic time-stretching in the playback path |
 | `UltraTTS/Piper/VoiceManagerDlg.*` | the voice catalog and downloads |
 | `UltraTTS/Piper/RemoteControl.*` | single instance and the command line commands |
+| `UltraTTS/Ocr/` | reading from the screen: the selection, Tesseract, its language dialog |
 | `UGlobalHotkey/` | global hotkeys; the Linux half talks to X11 through plain libxcb |
 | `Linux/` | bundling and the portable build |
 
