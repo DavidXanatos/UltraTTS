@@ -1,0 +1,135 @@
+name: Linux
+
+#
+# Builds the portable Linux release: one tarball that runs on any x86_64
+# distribution with glibc 2.28 or newer.
+#
+# Run by hand from the Actions tab, or by pushing a tag starting with "v" - in
+# which case the tarball is also attached to the GitHub release of that tag.
+#
+on:
+  workflow_dispatch:
+  push:
+    tags: [ 'v*' ]
+
+jobs:
+  build:
+    name: x86_64
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write   # to attach the tarball to a release
+
+    env:
+      #
+      # Qt 6.8 is the last Qt whose official binaries are built against glibc
+      # 2.28; from 6.9 on they need 2.34. Raising this raises MAX_GLIBC with it.
+      #
+      QT_VERSION: "6.8.3"
+
+      #
+      # Highest glibc the finished tarball may require. The build fails rather
+      # than quietly dropping the older distributions.
+      #
+      MAX_GLIBC: "2.28"
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      #
+      # Official Qt binaries, installed on the runner and mounted into the
+      # build container by build-portable.sh. They are what gets bundled, and
+      # being built against glibc 2.28 themselves they run in there unchanged.
+      #
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      #
+      # The same script as for a local portable build. The runner's own glibc
+      # is far too new to build on directly, so the script builds in an
+      # AlmaLinux 8 container (Linux/Dockerfile.portable), using the runner's
+      # docker. The result lands in Bin/linux-x86_64.
+      #
+      - name: Build
+        run: Linux/build-portable.sh "$QT_ROOT_DIR"
+
+      #
+      # The floor is the highest glibc requirement across every shipped object,
+      # not just the executable - a bundled library from too new a system
+      # raises it just the same.
+      #
+      - name: Check glibc floor
+        working-directory: Bin/linux-x86_64
+        run: |
+          floor=$(for f in UltraTTS lib/*.so* plugins/*/*.so; do
+                    [ -f "$f" ] && objdump -T "$f" 2>/dev/null | grep -o 'GLIBC_[0-9.]*'
+                  done | sed 's/GLIBC_//' | sort -uV | tail -1)
+          echo "bundle requires glibc $floor, limit is $MAX_GLIBC"
+          if [ "$(printf '%s\n%s\n' "$floor" "$MAX_GLIBC" | sort -V | tail -1)" != "$MAX_GLIBC" ]; then
+            echo "::error::bundle requires glibc $floor, above the $MAX_GLIBC limit"
+            exit 1
+          fi
+
+      #
+      # Proves the bundle is self-contained before it ships: with the loader
+      # given no help, Qt and onnxruntime must resolve to the copies in lib/ and
+      # not to the Qt installed on the runner, and the run-time data has to be
+      # there. Libraries the bundle leaves to the system on purpose (X11,
+      # OpenGL) are not judged here; a build runner need not have them.
+      #
+      - name: Verify the bundle
+        working-directory: Bin/linux-x86_64
+        run: |
+          out=$(env -u LD_LIBRARY_PATH ldd ./UltraTTS)
+          echo "$out"
+          for lib in libQt6Core.so.6 libQt6Gui.so.6 libQt6Widgets.so.6 libQt6Network.so.6 libonnxruntime.so.1; do
+            if ! echo "$out" | grep -q "$lib => $PWD/"; then
+              echo "::error::$lib does not resolve from the bundle"
+              exit 1
+            fi
+          done
+          if ls lib | grep -q 'libstdc++'; then
+            echo "::error::a libstdc++ was bundled; the portable build must not ship one"
+            exit 1
+          fi
+          for f in espeak-ng-data/phontab plugins/platforms/libqxcb.so plugins/tls/libqopensslbackend.so qt.conf licenses/UltraTTS.txt; do
+            if [ ! -e "$f" ]; then
+              echo "::error::$f is missing from the bundle"
+              exit 1
+            fi
+          done
+
+      #
+      # A single top-level directory inside the archive, so unpacking cannot
+      # scatter files into the current one. The container wrote the files as
+      # root, hence the explicit ownership in the archive.
+      #
+      - name: Package
+        id: pack
+        run: |
+          name="UltraTTS-${{ github.ref_name }}-linux-x86_64"
+          name="${name//\//-}"
+          mkdir staging
+          cp -a Bin/linux-x86_64 staging/UltraTTS
+          tar -czf "$name.tar.gz" --owner=0 --group=0 -C staging UltraTTS
+          echo "file=$name.tar.gz" >> "$GITHUB_OUTPUT"
+          ls -lh "$name.tar.gz"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: UltraTTS_linux_x86_64
+          path: ${{ steps.pack.outputs.file }}
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.pack.outputs.file }}
