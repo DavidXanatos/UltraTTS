@@ -109,6 +109,36 @@
     <ResourceCompile Include="UltraTTS.rc" />
   </ItemGroup>
   <ItemGroup>
+    <Filter Include="Ocr">
+      <UniqueIdentifier>{7c1f2a6e-5b0d-4e3a-9f41-2d8b6c7e1b01}</UniqueIdentifier>
+    </Filter>
+    <ClCompile Include="Ocr\Ocr.cpp">
+      <Filter>Ocr</Filter>
+    </ClCompile>
+    <ClCompile Include="Ocr\OcrLangDlg.cpp">
+      <Filter>Ocr</Filter>
+    </ClCompile>
+    <ClCompile Include="Ocr\OcrTess.cpp">
+      <Filter>Ocr</Filter>
+    </ClCompile>
+    <ClCompile Include="Ocr\OcrWin.cpp">
+      <Filter>Ocr</Filter>
+    </ClCompile>
+    <ClCompile Include="Ocr\ScreenGrab.cpp">
+      <Filter>Ocr</Filter>
+    </ClCompile>
+    <ClInclude Include="Ocr\OcrEngines.h">
+      <Filter>Ocr</Filter>
+    </ClInclude>
+    <QtMoc Include="Ocr\Ocr.h">
+      <Filter>Ocr</Filter>
+    </QtMoc>
+    <QtMoc Include="Ocr\OcrLangDlg.h">
+      <Filter>Ocr</Filter>
+    </QtMoc>
+    <QtMoc Include="Ocr\ScreenGrab.h">
+      <Filter>Ocr</Filter>
+    </QtMoc>
     <Filter Include="Piper">
       <UniqueIdentifier>{0B7C1F5E-6C1D-4A63-9A0B-2E7B1D4C9F10}</UniqueIdentifier>
     </Filter>
@@ -121,6 +151,12 @@
     <ClCompile Include="Piper\RemoteControl.cpp">
       <Filter>Piper</Filter>
     </ClCompile>
+    <ClCompile Include="Piper\TTSMix.cpp">
+      <Filter>Piper</Filter>
+    </ClCompile>
+    <ClInclude Include="Piper\TTSMix.h">
+      <Filter>Piper</Filter>
+    </ClInclude>
     <ClCompile Include="Piper\TTSPiper.cpp">
       <Filter>Piper</Filter>
     </ClCompile>

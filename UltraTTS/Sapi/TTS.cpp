@@ -26,10 +26,16 @@ CTTS* CTTS::NewTTS5()
 
 // Everywhere else - Linux, and Windows in 64 bit - the speech comes from Piper.
 #include "../Piper/TTSPiper.h"
+#include "../Piper/TTSMix.h"
 
 CTTS* CTTS::NewTTS()
 {
+#ifdef USE_SAPI5
+	// Windows, 64 bit: Piper, and optionally the SAPI 5 voices next to it.
+	return new CTTSMix();
+#else
 	return new CTTSPiper();
+#endif
 }
 
 #endif

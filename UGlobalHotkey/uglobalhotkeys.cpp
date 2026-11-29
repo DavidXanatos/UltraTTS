@@ -57,6 +57,105 @@ static xcb_keycode_t KeysymToKeycode(xcb_connection_t* connection, xcb_keysym_t 
 
 #endif
 
+#if defined(Q_OS_WIN)
+
+//
+// Windows keeps a number of Windows-key combinations for itself - Win+F1,
+// which opens its help, is one - and RegisterHotKey refuses those. A hotkey
+// with the Windows key that could not be registered is therefore watched for
+// with a low-level keyboard hook instead, which sees a key before Windows
+// acts on it. Only those: a combination without the Windows key that cannot
+// be registered belongs to another program, and is left to it.
+//
+// The hook reports the hotkey the same way RegisterHotKey would, by posting
+// WM_HOTKEY to the window.
+//
+struct UHookedKey {
+    DWORD vk;
+    UINT mods;
+    HWND hwnd;
+    bool down;
+};
+
+static QHash<size_t, UHookedKey> HookedKeys;
+static HHOOK KeyboardHook = NULL;
+
+static bool IsKeyDown(int vk) {
+    return (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
+
+static LRESULT CALLBACK LowLevelKeyboardProc(int code, WPARAM wParam, LPARAM lParam) {
+    if (code == HC_ACTION) {
+        const KBDLLHOOKSTRUCT* info = (const KBDLLHOOKSTRUCT*)lParam;
+        {
+            bool keyDown = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
+            for (QHash<size_t, UHookedKey>::iterator i = HookedKeys.begin(); i != HookedKeys.end(); ++i) {
+                UHookedKey& key = i.value();
+                if (info->vkCode != key.vk) {
+                    continue;
+                }
+                if (!keyDown) {
+                    key.down = false;
+                    continue;
+                }
+
+                UINT mods = 0;
+                if (IsKeyDown(VK_LWIN) || IsKeyDown(VK_RWIN)) mods |= MOD_WIN;
+                if (IsKeyDown(VK_CONTROL)) mods |= MOD_CONTROL;
+                if (IsKeyDown(VK_MENU)) mods |= MOD_ALT;
+                if (IsKeyDown(VK_SHIFT)) mods |= MOD_SHIFT;
+                if (mods != key.mods) {
+                    continue;
+                }
+
+                // Once per press, not once per repeat while the key is held.
+                if (!key.down) {
+                    key.down = true;
+                    PostMessage(key.hwnd, WM_HOTKEY, (WPARAM)i.key(), MAKELPARAM(key.mods, key.vk));
+                }
+
+                // Windows now sees the Windows key pressed and released with
+                // nothing in between, which opens the Start menu. A key that
+                // means nothing, pressed in between, keeps it closed.
+                INPUT dummy[2] = {};
+                dummy[0].type = INPUT_KEYBOARD;
+                dummy[0].ki.wVk = 0xFF;
+                dummy[1] = dummy[0];
+                dummy[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                SendInput(2, dummy, sizeof(INPUT));
+
+                return 1; // the key goes no further
+            }
+        }
+    }
+    return CallNextHookEx(NULL, code, wParam, lParam);
+}
+
+static bool HookHotkey(size_t id, UINT mods, DWORD vk, HWND hwnd) {
+    if (!KeyboardHook) {
+        KeyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandle(NULL), 0);
+        if (!KeyboardHook) {
+            return false;
+        }
+    }
+    UHookedKey key = { vk, mods, hwnd, false };
+    HookedKeys.insert(id, key);
+    return true;
+}
+
+static bool UnhookHotkey(size_t id) {
+    if (HookedKeys.remove(id) == 0) {
+        return false;
+    }
+    if (HookedKeys.isEmpty() && KeyboardHook) {
+        UnhookWindowsHookEx(KeyboardHook);
+        KeyboardHook = NULL;
+    }
+    return true;
+}
+
+#endif
+
 UGlobalHotkeys::UGlobalHotkeys(QWidget *parent)
     : QWidget(parent)
 {
@@ -129,10 +228,13 @@ void UGlobalHotkeys::registerHotkey(const UKeySequence& keySeq, size_t id) {
         }
     }
 
-    if (!RegisterHotKey((HWND)winId(), id, winMod, key)) {
-        qDebug() << "Error activating hotkey!";
-    } else {
+    if (RegisterHotKey((HWND)winId(), id, winMod, key)) {
         Registered.insert(id);
+    } else if ((winMod & MOD_WIN) && HookHotkey(id, (UINT)winMod, (DWORD)key, (HWND)winId())) {
+        // one of the combinations Windows keeps for itself, see above
+        Registered.insert(id);
+    } else {
+        qDebug() << "Error activating hotkey!";
     }
     #elif defined(Q_OS_LINUX)
     regLinuxHotkey(keySeq, id);
@@ -164,7 +266,9 @@ void UGlobalHotkeys::registerHotkey(const UKeySequence& keySeq, size_t id) {
 void UGlobalHotkeys::unregisterHotkey(size_t id) {
     #if defined(Q_OS_WIN)
     Q_ASSERT(Registered.find(id) != Registered.end() && "Unregistered hotkey");
-    UnregisterHotKey((HWND)winId(), id);
+    if (!UnhookHotkey(id)) {
+        UnregisterHotKey((HWND)winId(), id);
+    }
     Registered.remove(id);
     #elif defined(Q_OS_LINUX)
     unregLinuxHotkey(id);
@@ -191,7 +295,9 @@ void UGlobalHotkeys::unregisterAllHotkeys()
 UGlobalHotkeys::~UGlobalHotkeys() {
     #if defined(Q_OS_WIN)
     for (QSet<size_t>::iterator i = Registered.begin(); i != Registered.end(); i++) {
-        UnregisterHotKey((HWND)winId(), *i);
+        if (!UnhookHotkey(*i)) {
+            UnregisterHotKey((HWND)winId(), *i);
+        }
     }
     #elif defined(UGLOBALHOTKEY_X11)
     if (X11Connection) {

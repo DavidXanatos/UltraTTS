@@ -157,6 +157,13 @@ private slots:
 
 	void on_sys_tray(QSystemTrayIcon::ActivationReason Reason);
 
+	// Screen OCR: pick a piece of the screen, recognize the text, read it.
+	void GrabOcr();
+	void on_read_screen();
+	void on_screen_grabbed(const QImage& Image, qreal Scale);
+	void on_screen_canceled();
+	void on_ocr_done(const QString& Text, const QString& Error);
+
 #ifdef USE_PIPER
 	void on_voice_manager();
 	void on_test_voice(const QString& Voice, const QString& Text);
@@ -268,6 +275,9 @@ protected:
 
 	QString m_old_text;
 
+	class CScreenGrab* m_pScreenGrab;
+	void ShowNotice(const QString& Message);
+
 	void GrabCB(ECbAction CbAction);
 	void ProcessGrabbed(QString& text, ECbAction CbAction);
 
@@ -276,5 +286,10 @@ protected:
 
 #ifdef USE_PIPER
 	QStringList m_FailedHotkeys;
+
+	// The Piper engine, also where it is one of two; and whether the selected
+	// voice is one of the other kind, a SAPI voice.
+	class CTTSPiper* Piper();
+	bool IsSapiVoice();
 #endif
 };

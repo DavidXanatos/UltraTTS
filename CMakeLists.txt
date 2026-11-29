@@ -84,6 +84,11 @@ add_executable(UltraTTS
     UltraTTS/OptionsDlg.cpp
     UltraTTS/OptionsDlg.h
     UltraTTS/Options.ui
+    UltraTTS/Ocr/Ocr.cpp
+    UltraTTS/Ocr/Ocr.h
+    UltraTTS/Ocr/OcrEngines.h
+    UltraTTS/Ocr/ScreenGrab.cpp
+    UltraTTS/Ocr/ScreenGrab.h
     UltraTTS/Sapi/TTS.cpp
     UltraTTS/Sapi/TTS.h
     UltraTTS/Utils/Functions.cpp

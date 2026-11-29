@@ -127,7 +127,7 @@ jobs:
       #
       # The same script as for a release made by hand: the program, Qt as
       # windeployqt collects it, the VC runtime, and for x64 onnxruntime,
-      # espeak-ng-data and the licenses.
+      # espeak-ng-data, Tesseract's language data and the licenses.
       #
       - name: Collect the release
         shell: cmd
@@ -140,7 +140,7 @@ jobs:
         shell: cmd
         run: |
           set "FILES=UltraTTS.exe UGlobalHotkey.dll platforms\qwindows.dll vcruntime140.dll"
-          if "${{ matrix.platform }}"=="x64" set "FILES=%FILES% Qt6Core.dll Qt6Network.dll onnxruntime.dll espeak-ng-data\phontab licenses\piper.txt tls\qschannelbackend.dll"
+          if "${{ matrix.platform }}"=="x64" set "FILES=%FILES% Qt6Core.dll Qt6Network.dll onnxruntime.dll espeak-ng-data\phontab tessdata\eng.traineddata licenses\piper.txt licenses\tesseract.txt tls\qschannelbackend.dll"
           if "${{ matrix.platform }}"=="x86" set "FILES=%FILES% Qt5Core.dll"
           set MISSING=
           for %%F in (%FILES%) do if not exist "${{ matrix.grab_dir }}\%%F" (

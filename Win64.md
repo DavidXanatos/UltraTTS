@@ -5,7 +5,7 @@
 | Solution platform | Qt | Speech |
 |---|---|---|
 | **x86** | Qt 5.15 (`5.15.16_msvc2022`) | SAPI 4 and SAPI 5, as always |
-| **x64** | Qt 6.8 (`6.8.4_msvc2022_64`) | [Piper](https://github.com/OHF-Voice/piper1-gpl), the neural voices of the Linux build |
+| **x64** | Qt 6.8 (`6.8.4_msvc2022_64`) | [Piper](https://github.com/OHF-Voice/piper1-gpl), the neural voices of the Linux build; optionally SAPI 5 as well |
 
 The x86 build stays 32 bit because SAPI 4 exists in 32 bit only. The x64 build
 is the Linux build's Piper code compiled for Windows: the same voice manager,
@@ -24,16 +24,20 @@ the project properties under *Qt Project Settings*.
 
 Select **Release | x64** and build the solution. Nothing else is needed and
 nothing is downloaded: Piper and the libraries it uses are in `3rdparty/` and
-are built as part of the solution (projects `espeak-ng`, `openjtalk`, `piper`
-in the *3rdparty* solution folder).
+are built as part of the solution (projects `espeak-ng`, `openjtalk`, `piper`,
+and for the screen OCR `leptonica` and `tesseract`, in the *3rdparty* solution
+folder).
 
 The result is `x64\Release\UltraTTS.exe`, with `onnxruntime.dll`,
-`espeak-ng-data\`, `licenses\` and an empty `voices\` copied next to it. It
+`espeak-ng-data\`, `tessdata\`, `licenses\` and an empty `voices\` copied next to it. It
 runs from Visual Studio as it is. To get a folder that runs anywhere, with Qt
 and the VC runtime included, run `grab_release_x64.cmd`; it fills
 `full_release_x64\`.
 
 On the first start the voice manager opens, since there are no voices yet.
+
+Both builds can read text off the screen - Win+F1, then drag a rectangle; the
+x64 build with a choice of two engines. See [Ocr.md](Ocr.md).
 
 ## The GitHub workflow
 
@@ -68,18 +72,29 @@ build with SAPI.
   `UltraTTS/stdafx.h` derives `USE_SAPI` from its absence on Windows. Code asks
   for the engine with these two, and for the platform with `_WIN32` /
   `Q_OS_WIN` - they are no longer the same question.
-- `UltraTTS/Piper/*` is excluded from the x86 build, `Sapi/TTS4.cpp` and
-  `Sapi/TTS5.cpp` from the x64 build (*Excluded From Build* per platform).
+- `UltraTTS/Piper/*` is excluded from the x86 build, `Sapi/TTS4.cpp` from the
+  x64 build (*Excluded From Build* per platform). `Sapi/TTS5.cpp` is in both.
 - Files Qt generates go to `GeneratedFiles\` for x86 and `GeneratedFiles\x64\`
   for x64, because Qt 5 and Qt 6 generate different code.
 - `UltraTTS/Piper/utf8.manifest` makes UTF-8 the code page of the x64 program.
   Piper and espeak-ng open files by `char*` name; this is what lets them open a
   voice below a folder with non-ASCII characters in its name.
 
-**SAPI 5 in the x64 build** is possible - SAPI 5 has a 64-bit version, only
-SAPI 4 does not - and deliberately not done yet. The pieces: build
-`Sapi/TTS5.cpp` in x64 as well, and have `CTTS::NewTTS()` return an engine that
-owns both a `CTTS5` and a `CTTSPiper` and forwards to whichever the selected
-voice belongs to, the way `CTTSApi` does for SAPI 4 and 5. What needs thought
-is the user interface, not the engine: the two have different scales for rate
-and pitch, and the main window currently decides between them at compile time.
+**SAPI 5 in the x64 build** is an option, off by default: *Options >
+Configuration > Piper > SAPI 5 voices too* (`Sapi5/Enabled` in `UltraTTS.ini`).
+With it the voices installed in Windows are listed next to the Piper voices,
+and a language is read with whichever voice is chosen for it; where none was
+chosen a Piper voice is preferred. SAPI 5 has a 64-bit version - only SAPI 4,
+the reason for the x86 build, does not.
+
+The engine of the x64 build is `CTTSMix` (`UltraTTS/Piper/TTSMix.h`), which
+owns a `CTTSPiper` and - created when SAPI voices are first asked for - a
+`CTTS5`, and forwards to whichever the selected voice belongs to, the way
+`CTTSApi` does for SAPI 4 and 5 in the x86 build. `USE_SAPI5`, defined by the
+x64 configurations, is what builds `Sapi/TTS5.cpp` there and selects it.
+
+The two kinds of voices have different scales: Piper's rate is a percentage of
+the voice's natural pace and it has a pitch, SAPI 5's rate is a step from -10
+to 10 and it has none. The sliders take the range of the selected voice, the
+rate is remembered per voice as before, and the rate a voice starts out with
+is kept separately for the two (`TTS_Rate`, `Sapi5/Rate`).

@@ -27,3 +27,10 @@ typedef unsigned short LANGID;
 #if defined(_WIN32) && !defined(USE_PIPER)
 #define USE_SAPI
 #endif
+
+//
+// USE_SAPI5, set by the 64-bit Windows configurations next to USE_PIPER, is
+// that combination: Sapi/TTS5.cpp is built as well, and the engine is CTTSMix
+// (Piper/TTSMix.h) - Piper, plus the SAPI 5 voices of Windows if the user
+// turns them on.
+//

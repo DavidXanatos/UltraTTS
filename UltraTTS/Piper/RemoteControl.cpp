@@ -43,6 +43,7 @@ bool CRemoteControl::ParseArguments(const QStringList& Arguments, QString& Comma
 		"  --prev          go back to the previous section\n"
 		"  --stop          stop reading\n"
 		"  --clipboard     read the clipboard\n"
+		"  --ocr           pick a piece of the screen and read the text in it\n"
 		"  --speak TEXT    read TEXT\n"
 		"  --voices        open the voice manager\n"
 		"  --show          bring up the window\n"
@@ -61,7 +62,7 @@ bool CRemoteControl::ParseArguments(const QStringList& Arguments, QString& Comma
 		return true;
 	}
 
-	static const char* Simple[] = { "read", "read-now", "add", "pause", "next", "prev", "stop", "clipboard", "voices", "show" };
+	static const char* Simple[] = { "read", "read-now", "add", "pause", "next", "prev", "stop", "clipboard", "ocr", "voices", "show" };
 	for (const char* Name : Simple)
 	{
 		if (Arg == QString("--") + Name)

@@ -25,6 +25,7 @@
 
 #ifdef USE_PIPER
 #include "Piper/TTSPiper.h"
+#include "Piper/TTSMix.h"
 #include "Piper/VoiceManagerDlg.h"
 #endif
 
@@ -41,6 +42,9 @@
 #include "Utils/LangDetect.h"
 #include "Utils/Functions.h"
 
+#include "Ocr/Ocr.h"
+#include "Ocr/ScreenGrab.h"
+
 #include "../UGlobalHotkey/uglobalhotkeys.h"
 
 
@@ -51,6 +55,7 @@
 #define HK_PREV		5
 #define HK_STOP		6
 #define HK_COPY		7
+#define HK_OCR		8
 
 QString CUltraTTS::STab::name()
 {
@@ -160,7 +165,7 @@ CUltraTTS::CUltraTTS(QWidget *parent)
 	// Piper's rate is a percentage of the voice's natural pace, and is kept
 	// per voice (see SelectSpeaker); this is what a voice starts out with.
 	m_pTTS->SetRate(m_pCfg->value("TTS_Rate", 100).toInt());
-	if (CTTSPiper* pPiper = dynamic_cast<CTTSPiper*>(m_pTTS))
+	if (CTTSPiper* pPiper = Piper())
 	{
 		pPiper->Configure(m_pCfg);
 		connect(pPiper, SIGNAL(Error(QString)), this, SLOT(on_tts_error(QString)));
@@ -218,6 +223,7 @@ CUltraTTS::CUltraTTS(QWidget *parent)
 
 	m_CbAction = eNone;
 	m_CbTimeOut = 0;
+	m_pScreenGrab = NULL;
 
 	//connect(QApplication::clipboard(), SIGNAL(dataChanged()), SLOT(on_clipboard())); // this fails when vnc window is open
 
@@ -234,6 +240,11 @@ CUltraTTS::CUltraTTS(QWidget *parent)
 	QAction* pRead = new QAction(tr("&Read Clipboard"), this);
 	connect(pRead, SIGNAL(triggered()), this, SLOT(on_actionRead_Clipboard_triggered()));
 	m_pTrayMenu->addAction(pRead);
+
+	QAction* pOcr = new QAction(tr("Read from &Screen (OCR)"), this);
+	connect(pOcr, SIGNAL(triggered()), this, SLOT(on_read_screen()));
+	m_pTrayMenu->addAction(pOcr);
+	ui.menuSapi->addAction(pOcr);
 
 	m_pTrayMenu->addSeparator();
 
@@ -303,6 +314,7 @@ void CUltraTTS::SetupHKs()
 	SetupHK("ReadPreviouse", HK_PREV, "Shift+Alt+F1");
 	SetupHK("StopReading", HK_STOP, "Ctrl+Alt+F1");
 	SetupHK("CopyAndAdd", HK_COPY, "Shift+F1");
+	SetupHK("ScreenOcr", HK_OCR, "Meta+F1"); // Meta is the Windows key
 	//SetupHK("", HK_, "Shift+Alt+Ctrl+F1");
 
 #ifdef USE_PIPER
@@ -354,6 +366,7 @@ void CUltraTTS::on_hot_key(size_t id)
 	case HK_PREV: PlayPrev();  break;
 	case HK_STOP: on_actionStop_triggered(); break;
 	case HK_COPY: GrabAndInsert();  break; 
+	case HK_OCR: GrabOcr(); break;
 	}
 }
 
@@ -384,6 +397,23 @@ void CUltraTTS::ReloadVoices()
 #ifdef USE_PIPER
 	m_pTTS->ClearVoices();
 	m_pTTS->EnumVoices(CVoiceManagerDlg::VoicesDir(m_pCfg).toStdWString());
+#ifdef USE_SAPI5
+	// The SAPI 5 voices of Windows as well, if asked for. They come after
+	// Piper's, which keeps Piper the choice where both have a language.
+	if (m_pCfg->value("Sapi5/Enabled", false).toBool())
+	{
+		QStringList Stores = m_pCfg->value("TTS_Stores").toStringList();
+		if (Stores.isEmpty())
+		{
+			Stores.append(QString::fromWCharArray(CTTSMix::Voices_OneCore));
+			Stores.append(QString::fromWCharArray(CTTSMix::Voices_Speech));
+			Stores.append(QString::fromWCharArray(CTTSMix::Voices_Platform));
+			Stores.append(QString::fromWCharArray(CTTSMix::Voices_Cortana));
+		}
+		foreach(const QString& Store, Stores)
+			m_pTTS->EnumVoices(Store.toStdWString());
+	}
+#endif
 #else
 	QStringList Stores = m_pCfg->value("TTS_Stores").toStringList();
 	if (Stores.isEmpty())
@@ -468,8 +498,17 @@ bool CUltraTTS::SelectSpeaker(const QString& Speaker)
 #ifdef USE_PIPER
 	// Each voice keeps its own rate and pitch: what is comfortable differs
 	// from voice to voice, and all the more between languages.
-	m_pTTS->SetRate(m_pCfg->value("VoiceRate/" + Speaker, m_pCfg->value("TTS_Rate", 100)).toInt());
-	m_pTTS->SetPitch(m_pCfg->value("VoicePitch/" + Speaker, 100).toInt());
+	if (IsSapiVoice())
+	{
+		// SAPI's rate is not a percentage but a step from -10 to 10, so the
+		// rate new Piper voices start with means nothing to it.
+		m_pTTS->SetRate(m_pCfg->value("VoiceRate/" + Speaker, m_pCfg->value("Sapi5/Rate", m_pTTS->GetDefaultRate())).toInt());
+	}
+	else
+	{
+		m_pTTS->SetRate(m_pCfg->value("VoiceRate/" + Speaker, m_pCfg->value("TTS_Rate", 100)).toInt());
+		m_pTTS->SetPitch(m_pCfg->value("VoicePitch/" + Speaker, 100).toInt());
+	}
 #endif
 
 	ui.statusBar->showMessage(Speaker);
@@ -506,10 +545,14 @@ void CUltraTTS::on_rate(int index)
 {
 	if (m_bHold)
 		return;
-	m_pCfg->setValue("TTS_Rate", index);
 #ifdef USE_PIPER
+	// What new voices start out with, kept apart for the two kinds of voices:
+	// their rates are on different scales.
+	m_pCfg->setValue(IsSapiVoice() ? "Sapi5/Rate" : "TTS_Rate", index);
 	if (!m_CurSpeaker.isEmpty())
 		m_pCfg->setValue("VoiceRate/" + m_CurSpeaker, index);
+#else
+	m_pCfg->setValue("TTS_Rate", index);
 #endif
 	m_pTTS->SetRate(index);
 	ui.curRate->setText(QString::number(m_pTTS->GetRate()));
@@ -887,6 +930,12 @@ void CUltraTTS::on_actionAbout_triggered()
 		"<p>" MY_COPYRIGHT_STRING "</p>"
 	).arg(VERSION_STR);
 
+	QStringList OcrEngines;
+	if (COcr::HasWindows())
+		OcrEngines.append(tr("Windows"));
+	if (COcr::HasTesseract())
+		OcrEngines.append(tr("Tesseract %1 with Leptonica").arg(COcr::Version()));
+
 	QString AboutText = tr(
 		"UltraTTS is an open source text to speech reader, licensed under the GPLv3.<br />"
 		"Visit <a href=\"https://github.com/DavidXanatos/UltraTTS\">github.com/DavidXanatos/UltraTTS</a> for more information.<br />"
@@ -900,12 +949,13 @@ void CUltraTTS::on_actionAbout_triggered()
 		"Speech: Microsoft Speech API (SAPI) 4 and 5, using the voices installed on this system.<br />"
 #endif
 		"Language detection: Compact Language Detector (CLD)<br />"
+		"Text recognition: %4<br />"
 		"Global hotkeys: UGlobalHotkey<br />"
 		"<br />"
 		"Qt %2, %3 bit<br />"
 		"Installation: %1"
 	).arg(QDir::toNativeSeparators(QCoreApplication::applicationDirPath()))
-	.arg(qVersion()).arg(QSysInfo::WordSize);
+	.arg(qVersion()).arg(QSysInfo::WordSize).arg(OcrEngines.isEmpty() ? tr("not available") : OcrEngines.join(", "));
 
 	QMessageBox *msgBox = new QMessageBox(this);
 	msgBox->setAttribute(Qt::WA_DeleteOnClose);
@@ -1052,6 +1102,92 @@ void CUltraTTS::ProcessGrabbed(QString& text, ECbAction CbAction)
 void CUltraTTS::GrabAndInsert()
 {
 	GrabCB(eInsert);
+}
+
+void CUltraTTS::ShowNotice(const QString& Message)
+{
+	ui.statusBar->showMessage(Message, 15000);
+	if (!isVisible() && m_pTrayIcon->isVisible())
+		m_pTrayIcon->showMessage(windowTitle(), Message, QSystemTrayIcon::Warning);
+}
+
+//
+// Screen OCR - for text that cannot be selected: in a picture, a video, a
+// game, a PDF that is a scan. The screen freezes, a rectangle is dragged
+// around the text, and what is recognized in it is read like text grabbed
+// with the "Copy and read" hotkey: queued after what is being read.
+//
+void CUltraTTS::GrabOcr()
+{
+	if (m_pScreenGrab)
+		return; // already picking
+
+	if (COcr::Engine(m_pCfg) == COcr::eNone)
+	{
+#ifdef _WIN32
+		ShowNotice(tr("Reading from the screen needs the text recognition of Windows 10 or newer"));
+#else
+		ShowNotice(tr("This build has no text recognition"));
+#endif
+		return;
+	}
+
+	m_pScreenGrab = new CScreenGrab(this);
+	connect(m_pScreenGrab, SIGNAL(Grabbed(const QImage&, qreal)), this, SLOT(on_screen_grabbed(const QImage&, qreal)));
+	connect(m_pScreenGrab, SIGNAL(Canceled()), this, SLOT(on_screen_canceled()));
+	if (!m_pScreenGrab->Start())
+	{
+		on_screen_canceled();
+		ShowNotice(tr("The screen could not be captured"));
+	}
+}
+
+// From the menu: wait for the menu to be gone from the screen first.
+void CUltraTTS::on_read_screen()
+{
+	QTimer::singleShot(300, this, SLOT(GrabOcr()));
+}
+
+void CUltraTTS::on_screen_canceled()
+{
+	if (m_pScreenGrab)
+		m_pScreenGrab->deleteLater();
+	m_pScreenGrab = NULL;
+}
+
+void CUltraTTS::on_screen_grabbed(const QImage& Image, qreal Scale)
+{
+	on_screen_canceled();
+
+	ui.statusBar->showMessage(tr("Recognizing text..."));
+
+	COcr* pOcr = new COcr(Image, Scale, m_pCfg, this);
+	connect(pOcr, SIGNAL(Done(const QString&, const QString&)), this, SLOT(on_ocr_done(const QString&, const QString&)));
+	connect(pOcr, SIGNAL(finished()), pOcr, SLOT(deleteLater()));
+	pOcr->start();
+}
+
+void CUltraTTS::on_ocr_done(const QString& Text, const QString& Error)
+{
+	ui.statusBar->clearMessage();
+
+	if (!Error.isEmpty())
+	{
+		ShowNotice(Error);
+		return;
+	}
+
+	QString text = Text;
+	if (text.trimmed().isEmpty())
+	{
+		ShowNotice(tr("No text found in the selected area"));
+		return;
+	}
+
+	if (m_pCfg->value("Ocr/ToClipboard", false).toBool())
+		QApplication::clipboard()->setText(text);
+
+	ProcessGrabbed(text, eRead);
 }
 
 QString CUltraTTS::InsertCB(QString& text, bool bClear)
@@ -1260,13 +1396,32 @@ void CUltraTTS::GrabAndRead(bool bNow)
 
 void CUltraTTS::on_actionConfiguration_triggered()
 {
+#ifdef USE_SAPI5
+	bool bSapi5 = m_pCfg->value("Sapi5/Enabled", false).toBool();
+#endif
+
 	COptionsDlg dlg(m_pCfg);
 	if (dlg.exec() == QDialog::Accepted) {
 		SetupHKs();
 
 #ifdef USE_PIPER
-		if (CTTSPiper* pPiper = dynamic_cast<CTTSPiper*>(m_pTTS))
+		if (CTTSPiper* pPiper = Piper())
 			pPiper->Configure(m_pCfg);
+#endif
+
+#ifdef USE_SAPI5
+		// The SAPI voices were turned on or off: the list of voices changes.
+		if (bSapi5 != m_pCfg->value("Sapi5/Enabled", false).toBool())
+		{
+			QString Speaker = m_CurSpeaker;
+			Stop();
+			ReloadVoices();
+			if (Speaker.isEmpty() || !SelectSpeaker(Speaker))
+			{
+				m_CurSpeaker.clear();
+				UpdateControls();
+			}
+		}
 #endif
 
 		if (m_pCfg->value("SysTray", true).toBool()) {
@@ -1281,6 +1436,24 @@ void CUltraTTS::on_actionConfiguration_triggered()
 }
 
 #ifdef USE_PIPER
+
+CTTSPiper* CUltraTTS::Piper()
+{
+#ifdef USE_SAPI5
+	if (CTTSMix* pMix = dynamic_cast<CTTSMix*>(m_pTTS))
+		return pMix->Piper();
+#endif
+	return dynamic_cast<CTTSPiper*>(m_pTTS);
+}
+
+bool CUltraTTS::IsSapiVoice()
+{
+#ifdef USE_SAPI5
+	if (CTTSMix* pMix = dynamic_cast<CTTSMix*>(m_pTTS))
+		return pMix->IsSapi();
+#endif
+	return false;
+}
 
 void CUltraTTS::on_voice_manager()
 {
@@ -1340,6 +1513,8 @@ void CUltraTTS::on_remote_command(const QString& Command)
 		on_actionStop_triggered();
 	else if (Command == "clipboard")
 		on_actionRead_Clipboard_triggered();
+	else if (Command == "ocr")
+		GrabOcr();
 	else if (Command == "voices")
 		on_voice_manager();
 	else if (Command.startsWith("speak:"))

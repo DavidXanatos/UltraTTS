@@ -18,6 +18,7 @@ class QLocalServer;
 //     UltraTTS --prev        back to the previous section
 //     UltraTTS --stop        stop reading
 //     UltraTTS --clipboard   read the clipboard
+//     UltraTTS --ocr         pick a piece of the screen and read the text in it
 //     UltraTTS --speak TEXT  read the given text
 //     UltraTTS --voices      open the voice manager
 //     UltraTTS --show        bring up the window

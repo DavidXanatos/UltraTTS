@@ -1,6 +1,7 @@
 # Third-party code
 
-Everything UltraTTS's Piper builds need besides Qt and a compiler. Nothing is
+Everything UltraTTS's Piper builds need besides Qt and a compiler - Piper for
+the speech, Tesseract for reading text off the screen. Nothing is
 downloaded while building - a source archive of the repository builds offline,
 on Linux (CMake) and on Windows x64 (`UltraTTS.sln`) alike. Both use the same
 sources from here.
@@ -15,6 +16,9 @@ sources from here.
 | `cld/` | language detection, for the Linux build | BSD-3 | [mikemccand/chromium-compact-language-detector](https://github.com/mikemccand/chromium-compact-language-detector) `76e014bbd578ad9c8dbfc06ef115a7612533bd54` |
 | `onnxruntime/` | runs the voice models - **prebuilt** | MIT | 1.22.0, from the NuGet package `Microsoft.ML.OnnxRuntime` |
 | `espeak-ng-data/` | espeak-ng's compiled pronunciation data - **generated** | GPL-3.0+ | built from `espeak-ng/`, see below |
+| `tesseract/` | OCR engine, for reading from the screen | Apache-2.0 | [tesseract-ocr/tesseract](https://github.com/tesseract-ocr/tesseract) 5.5.5, `9a4ea5129422277b3bf316e2c29bd57544981aae` |
+| `leptonica/` | image library Tesseract is built on | BSD-2 | [DanBloomberg/leptonica](https://github.com/DanBloomberg/leptonica) 1.87.0, `13275a278eb55b5746e33f95fbf5a2c8f604b3ab` |
+| `tessdata/` | Tesseract's language data for English and German - **data** | Apache-2.0 | [tesseract-ocr/tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) `87416418657359cb625c412a48b6e1d6d41c29bd` |
 | `vs/` | Visual Studio projects for the above | | ours |
 
 The sources are unmodified. What was left out is what no build here touches:
@@ -26,6 +30,10 @@ The sources are unmodified. What was left out is what no build here touches:
   Japanese dictionary. A Japanese voice needs the compiled dictionary at run
   time, see `Linux/README.md`.
 - `sonic/`, `miniaudio/`: the one or two files that are the library.
+- `tesseract/`: without `src/training/`, the unit tests, the documentation and
+  the packaging for other systems. Its CMake files are kept.
+- `leptonica/`: without `prog/`, its test programs and their images. Its CMake
+  files are kept.
 
 ## The two things that are not source
 
@@ -58,13 +66,24 @@ in the x64 configurations:
 | `vs/espeak-ng.vcxproj` | `espeak-ng.lib`, including the ucd-tools it needs |
 | `vs/openjtalk.vcxproj` | `openjtalk.lib` |
 | `vs/piper.vcxproj` | `piper.lib`: libpiper, sonic and miniaudio |
+| `vs/leptonica.vcxproj` | `leptonica.lib`: every `.c` in `leptonica/src` |
+| `vs/tesseract.vcxproj` | `tesseract.lib`: the library without its command line program and training tools |
 
 `vs/espeak-ng/config.h` and `vs/openjtalk/config.h` are the headers the
-libraries' own build systems would generate, for MSVC. `vs/copy-runtime.cmd`
-is the post-build step of UltraTTS that puts `onnxruntime.dll`,
-`espeak-ng-data` and the licenses next to the executable.
+libraries' own build systems would generate, for MSVC. `vs/leptonica/` and
+`vs/tesseract/` hold the same for those two (`config_auto.h`, `endianness.h`,
+`tesseract/version.h`), written so that a Linux build can use them as well.
 
-The 32-bit Windows build (SAPI) uses nothing from this directory. The `cld`
+Leptonica is built without any of the image file formats, and so without zlib,
+libpng, libjpeg and libtiff: Tesseract is handed its images as raw pixels.
+Tesseract is built with all its SIMD variants (SSE4.1, AVX, AVX2, FMA,
+AVX-512) - the files in `tesseract/src/arch`, each compiled with the
+instruction set it is for - and picks one at run time. `vs/copy-runtime.cmd`
+is the post-build step of UltraTTS that puts `onnxruntime.dll`,
+`espeak-ng-data`, `tessdata` and the licenses next to the executable.
+
+The 32-bit Windows build (SAPI) uses nothing from this directory; its screen
+OCR is the one built into Windows. The `cld`
 directory at the top of the repository is an older copy of cld with its own
 Visual Studio project; both Windows builds use that one.
 
@@ -82,3 +101,10 @@ note the commit in the table. Then:
 - `open_jtalk/`: the same for `vs/openjtalk.vcxproj`, which lists every `.c`
   and `.cpp` of the directories its `src/CMakeLists.txt` names.
 - `onnxruntime/`: headers and all three libraries from the same package.
+- `tesseract/`: the version in `vs/tesseract/config_auto.h` and
+  `vs/tesseract/tesseract/version.h`. If source files were added or removed
+  upstream (`cmake/SourceLists.cmake`), do the same in `vs/tesseract.vcxproj`:
+  it lists every `.cpp` under `src/` but `tesseract.cpp`, `svpaint.cpp` and
+  the NEON and RVV files.
+- `leptonica/`: `vs/leptonica.vcxproj` lists every `.c` in `src/`.
+- `tessdata/`: any `.traineddata` put here ships with the program.

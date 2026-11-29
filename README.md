@@ -18,6 +18,8 @@ Hence UltraTTS the tool provides a set of features helpful for people using TTS 
 
 6.) After successfully grabbed a text from clipboard the original clipboard content is restored.
 
+7.) Ultra TTS can read text that cannot be selected - in a picture, a video, a scanned PDF: press Win+F1, drag a rectangle around it on the screen, and it is recognized (OCR) and read. See [Ocr.md](Ocr.md).
+
 
 ## Windows, 64 bit, with neural voices
 
@@ -27,7 +29,7 @@ Select *Release | x64* in Visual Studio and build; see [Win64.md](Win64.md) for 
 
 ## Building from source
 
-Everything besides Qt is in the repository - Piper and the libraries it uses are in [3rdparty](3rdparty/README.md) - so a source archive builds offline, on Windows and on Linux. The *Windows* and *Linux* workflows under Actions build the releases.
+Everything besides Qt is in the repository - Piper, Tesseract and the libraries they use are in [3rdparty](3rdparty/README.md) - so a source archive builds offline, on Windows and on Linux. The *Windows* and *Linux* workflows under Actions build the releases.
 
 ## Linux
 

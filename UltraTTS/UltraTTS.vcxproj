@@ -125,7 +125,7 @@
     </Link>
     <QtMoc>
       <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>
-      <ForceInclude>stdafx.h;../../%(Filename)%(Extension)</ForceInclude>
+      <ForceInclude>stdafx.h;../../%(Identity)</ForceInclude>
       <QtMocDir>.\GeneratedFiles\$(ConfigurationName)</QtMocDir>
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
@@ -143,8 +143,8 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
-      <PreprocessorDefinitions>UNICODE;_UNICODE;WIN32;WIN64;QT_DLL;USE_PIPER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>GeneratedFiles\$(Platform)\$(ConfigurationName);GeneratedFiles\$(Platform);.;..\3rdparty\piper\libpiper\include;..\3rdparty\espeak-ng\src\include;..\3rdparty\sonic;..\3rdparty\miniaudio;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>UNICODE;_UNICODE;WIN32;WIN64;QT_DLL;USE_PIPER;USE_SAPI5;USE_TESSERACT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>GeneratedFiles\$(Platform)\$(ConfigurationName);GeneratedFiles\$(Platform);.;..\3rdparty\piper\libpiper\include;..\3rdparty\espeak-ng\src\include;..\3rdparty\sonic;..\3rdparty\miniaudio;..\3rdparty\tesseract\include;..\3rdparty\vs\tesseract;..\3rdparty\leptonica\src;..\3rdparty\vs\leptonica;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <Optimization>Disabled</Optimization>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
@@ -159,14 +159,14 @@
       <OutputFile>$(OutDir)\$(ProjectName).exe</OutputFile>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>ole32.lib;..\x64\Debug\UGlobalHotkey.lib;..\x64\Debug\lib\cld.lib;..\x64\Debug\lib\piper.lib;..\x64\Debug\lib\espeak-ng.lib;..\x64\Debug\lib\openjtalk.lib;..\3rdparty\onnxruntime\lib\win-x64\onnxruntime.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>ole32.lib;..\x64\Debug\UGlobalHotkey.lib;..\x64\Debug\lib\cld.lib;..\x64\Debug\lib\piper.lib;..\x64\Debug\lib\espeak-ng.lib;..\x64\Debug\lib\openjtalk.lib;..\x64\Debug\lib\tesseract.lib;..\x64\Debug\lib\leptonica.lib;..\3rdparty\onnxruntime\lib\win-x64\onnxruntime.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <Manifest>
       <AdditionalManifestFiles>Piper\utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
     </Manifest>
     <PostBuildEvent>
       <Command>call "$(SolutionDir)3rdparty\vs\copy-runtime.cmd" "$(OutDir)."</Command>
-      <Message>Copying onnxruntime, espeak-ng-data and licenses</Message>
+      <Message>Copying onnxruntime, espeak-ng-data, tessdata and licenses</Message>
     </PostBuildEvent>
     <QtMoc>
       <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>
@@ -206,7 +206,7 @@
     </Link>
     <QtMoc>
       <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>
-      <ForceInclude>stdafx.h;../../%(Filename)%(Extension)</ForceInclude>
+      <ForceInclude>stdafx.h;../../%(Identity)</ForceInclude>
       <QtMocDir>.\GeneratedFiles\$(ConfigurationName)</QtMocDir>
       <QtMocFileName>moc_%(Filename).cpp</QtMocFileName>
     </QtMoc>
@@ -224,8 +224,8 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
-      <PreprocessorDefinitions>UNICODE;_UNICODE;WIN32;WIN64;QT_DLL;USE_PIPER;QT_NO_DEBUG;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>GeneratedFiles\$(Platform)\$(ConfigurationName);GeneratedFiles\$(Platform);.;..\3rdparty\piper\libpiper\include;..\3rdparty\espeak-ng\src\include;..\3rdparty\sonic;..\3rdparty\miniaudio;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>UNICODE;_UNICODE;WIN32;WIN64;QT_DLL;USE_PIPER;USE_SAPI5;USE_TESSERACT;QT_NO_DEBUG;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>GeneratedFiles\$(Platform)\$(ConfigurationName);GeneratedFiles\$(Platform);.;..\3rdparty\piper\libpiper\include;..\3rdparty\espeak-ng\src\include;..\3rdparty\sonic;..\3rdparty\miniaudio;..\3rdparty\tesseract\include;..\3rdparty\vs\tesseract;..\3rdparty\leptonica\src;..\3rdparty\vs\leptonica;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat />
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <TreatWChar_tAsBuiltInType>true</TreatWChar_tAsBuiltInType>
@@ -239,14 +239,14 @@
       <OutputFile>$(OutDir)\$(ProjectName).exe</OutputFile>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <GenerateDebugInformation>false</GenerateDebugInformation>
-      <AdditionalDependencies>ole32.lib;..\x64\Release\UGlobalHotkey.lib;..\x64\Release\lib\cld.lib;..\x64\Release\lib\piper.lib;..\x64\Release\lib\espeak-ng.lib;..\x64\Release\lib\openjtalk.lib;..\3rdparty\onnxruntime\lib\win-x64\onnxruntime.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>ole32.lib;..\x64\Release\UGlobalHotkey.lib;..\x64\Release\lib\cld.lib;..\x64\Release\lib\piper.lib;..\x64\Release\lib\espeak-ng.lib;..\x64\Release\lib\openjtalk.lib;..\x64\Release\lib\tesseract.lib;..\x64\Release\lib\leptonica.lib;..\3rdparty\onnxruntime\lib\win-x64\onnxruntime.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <Manifest>
       <AdditionalManifestFiles>Piper\utf8.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
     </Manifest>
     <PostBuildEvent>
       <Command>call "$(SolutionDir)3rdparty\vs\copy-runtime.cmd" "$(OutDir)."</Command>
-      <Message>Copying onnxruntime, espeak-ng-data and licenses</Message>
+      <Message>Copying onnxruntime, espeak-ng-data, tessdata and licenses</Message>
     </PostBuildEvent>
     <QtMoc>
       <ExecutionDescription>Moc'ing %(Identity)...</ExecutionDescription>
@@ -268,6 +268,18 @@
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="OptionsDlg.cpp" />
+    <ClCompile Include="Ocr\Ocr.cpp" />
+    <ClCompile Include="Ocr\OcrLangDlg.cpp">
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="Ocr\OcrTess.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="Ocr\OcrWin.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Ocr\ScreenGrab.cpp" />
     <ClCompile Include="Piper\AudioPlayer.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
@@ -277,6 +289,9 @@
       <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="Piper\RemoteControl.cpp">
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="Piper\TTSMix.cpp">
       <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
     </ClCompile>
     <ClCompile Include="Piper\TTSPiper.cpp">
@@ -289,9 +304,7 @@
     <ClCompile Include="Sapi\TTS4.cpp">
       <ExcludedFromBuild Condition="'$(Platform)'=='x64'">true</ExcludedFromBuild>
     </ClCompile>
-    <ClCompile Include="Sapi\TTS5.cpp">
-      <ExcludedFromBuild Condition="'$(Platform)'=='x64'">true</ExcludedFromBuild>
-    </ClCompile>
+    <ClCompile Include="Sapi\TTS5.cpp" />
     <ClCompile Include="stdafx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -304,8 +317,15 @@
   </ItemGroup>
   <ItemGroup>
     <QtMoc Include="OptionsDlg.h" />
+    <QtMoc Include="Ocr\Ocr.h" />
+    <QtMoc Include="Ocr\OcrLangDlg.h">
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </QtMoc>
+    <QtMoc Include="Ocr\ScreenGrab.h" />
+    <ClInclude Include="Ocr\OcrEngines.h" />
     <ClInclude Include="Piper\AudioPlayer.h" />
     <ClInclude Include="Piper\PiperSynth.h" />
+    <ClInclude Include="Piper\TTSMix.h" />
     <QtMoc Include="Piper\RemoteControl.h">
       <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
     </QtMoc>

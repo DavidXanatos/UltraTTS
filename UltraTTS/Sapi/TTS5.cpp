@@ -12,7 +12,7 @@ SPSF_32kHz8BitMono, SPSF_32kHz8BitStereo, SPSF_32kHz16BitMono, SPSF_32kHz16BitSt
 SPSF_44kHz8BitMono, SPSF_44kHz8BitStereo, SPSF_44kHz16BitMono, SPSF_44kHz16BitStereo,
 SPSF_48kHz8BitMono, SPSF_48kHz8BitStereo, SPSF_48kHz16BitMono, SPSF_48kHz16BitStereo };
 
-TCHAR* g_aszOutputFormat[NUM_OUTPUTFORMATS] = {
+const TCHAR* g_aszOutputFormat[NUM_OUTPUTFORMATS] = {
 _T("8kHz 8 Bit Mono"), _T("8kHz 8 Bit Stereo"), _T("8kHz 16 Bit Mono"), _T("8kHz 16 Bit Stereo"),
 _T("11kHz 8 Bit Mono"), _T("11kHz 8 Bit Stereo"), _T("11kHz 16 Bit Mono"), _T("11kHz 16 Bit Stereo"),
 _T("12kHz 8 Bit Mono"), _T("12kHz 8 Bit Stereo"), _T("12kHz 16 Bit Mono"), _T("12kHz 16 Bit Stereo"),
@@ -47,7 +47,7 @@ CTTS5::CTTS5()
 
 LRESULT CALLBACK CTTS5::WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-	CTTS5* pThis = (CTTS5 *)::GetWindowLong(hwnd, GWL_USERDATA);
+	CTTS5* pThis = (CTTS5 *)::GetWindowLongPtr(hwnd, GWLP_USERDATA);
 	switch (uMsg)
 	{
 	case WM_TTSAPPCUSTOMEVENT:
@@ -77,7 +77,7 @@ void CTTS5::CreateWnd()
 	RegisterClassEx(&wndclass);
 
 	m_hWnd = CreateWindow(WND_SAPI_HELPER, WND_SAPI_HELPER, 0, 0, 0, 0, 0, 0, 0, 0, GetModuleHandle(0));
-	SetWindowLong(m_hWnd, GWL_USERDATA, (LONG)this);
+	SetWindowLongPtr(m_hWnd, GWLP_USERDATA, (LONG_PTR)this);
 }
 
 CTTS5::~CTTS5()
