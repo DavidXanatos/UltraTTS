@@ -35,3 +35,4 @@
 /.idea/*
 !/.idea/runConfigurations/
 !/.idea/misc.xml
+!/.idea/cmake.xml
