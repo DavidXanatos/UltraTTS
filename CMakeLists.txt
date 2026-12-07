@@ -42,7 +42,12 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# A Debug build (an IDE's default) gets a directory of its own, so it never overwrites
+# the Release build - the one that ships - as Visual Studio keeps x64\Debug apart.
 set(UTTS_OUTPUT_DIR "${CMAKE_SOURCE_DIR}/Bin/linux-${CMAKE_SYSTEM_PROCESSOR}")
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    string(APPEND UTTS_OUTPUT_DIR "-debug")
+endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${UTTS_OUTPUT_DIR}")
 
 #
@@ -61,6 +66,23 @@ option(UTTS_BUNDLE "Bundle Qt and the other runtime libraries into the output di
 set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
 set(CMAKE_INSTALL_RPATH "$ORIGIN/lib")
 add_link_options(-Wl,--disable-new-dtags -Wl,--as-needed)
+
+# Locate the Qt that is installed, so neither an IDE nor a plain `cmake -S . -B build`
+# needs -DCMAKE_PREFIX_PATH: the user's Qt installer folder (~/Qt/6.x/gcc_64, which
+# carries the private headers), then /opt/Qt. An explicit CMAKE_PREFIX_PATH / Qt6_DIR
+# (CI, packagers) is never overridden; without any of them the system Qt is used.
+if(NOT DEFINED CMAKE_PREFIX_PATH AND NOT DEFINED ENV{CMAKE_PREFIX_PATH} AND NOT DEFINED Qt6_DIR)
+    file(GLOB _qt_candidates "$ENV{HOME}/Qt/6.*/gcc_64" "$ENV{HOME}/Qt/6.*/gcc_arm64")
+    if(NOT _qt_candidates)
+        file(GLOB _qt_candidates "/opt/Qt/6.*/gcc_64" "/opt/Qt/6.*/gcc_arm64")
+    endif()
+    if(_qt_candidates)
+        list(SORT _qt_candidates COMPARE NATURAL ORDER DESCENDING)
+        list(GET _qt_candidates 0 _qt_dir)
+        message(STATUS "Using Qt found at ${_qt_dir}")
+        set(CMAKE_PREFIX_PATH "${_qt_dir}")
+    endif()
+endif()
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network)
 # Printing is optional: Qt's PrintSupport package refuses to load without the

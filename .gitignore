@@ -29,3 +29,8 @@
 # Everything in 3rdparty belongs to the repository, prebuilt libraries
 # included - whatever an ignore rule elsewhere may say about .dll, .lib or .so.
 !/3rdparty/**
+
+# CLion: its build directories and per-user files; the run configurations are shared
+/cmake-build-*/
+/.idea/*
+!/.idea/runConfigurations/
