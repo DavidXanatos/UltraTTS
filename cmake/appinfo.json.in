@@ -1,0 +1,10 @@
+{
+    "description": "@APPINFO_DESCRIPTION@",
+    "fileVersion": "@PROJECT_VERSION@",
+    "productName": "UltraTTS",
+    "productVersion": "@PROJECT_VERSION@",
+    "publisher": "xanasoft.com",
+    "copyright": "Copyright © 2019-2026 David Xanatos (xanasoft.com)",
+    "originalFilename": "@APPINFO_FILENAME@",
+    "homepage": "https://xanasoft.com"
+}

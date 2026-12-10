@@ -200,6 +200,11 @@ endif()
 
 get_filename_component(UTTS_QT_PREFIX "${Qt6_DIR}/../../.." ABSOLUTE)
 
+# The program's own description and icon, inside the file (cmake/AppInfo.cmake);
+# before the bundling below, which works on the finished program.
+include(cmake/AppInfo.cmake)
+utts_embed_appinfo(UltraTTS DESCRIPTION "UltraTTS Text to Speech Reader" ICON Linux/UltraTTS.png)
+
 add_custom_command(TARGET UltraTTS POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${UTTS_OUTPUT_DIR}/lib" "${UTTS_OUTPUT_DIR}/voices" "${UTTS_OUTPUT_DIR}/licenses"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${UTTS_ORT_LIB}" "${UTTS_OUTPUT_DIR}/lib/libonnxruntime.so.1"
